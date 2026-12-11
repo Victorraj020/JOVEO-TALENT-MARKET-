@@ -101,7 +101,7 @@ streamlit run app.py
 ```bash
 pytest
 ```
-All 17 unit and integration tests run offline using mocked Adzuna HTTP responses and mocked LLM outputs.
+All 18 unit and integration tests run offline using mocked HTTP responses and mocked LLM outputs.
 
 ---
 
@@ -117,39 +117,37 @@ Two complete sample runs are included under `samples/`:
 
 ## Deployment — Render (Web Service)
 
-This repository includes a [`render.yaml`](render.yaml) Blueprint and [`.streamlit/config.toml`](.streamlit/config.toml) configured for Render Web Services.
+This repository (`https://github.com/Victorraj020/JOVEO-TALENT-MARKET-`) includes a [`render.yaml`](render.yaml) Blueprint and [`.streamlit/config.toml`](.streamlit/config.toml) ready for Render Web Services.
 
 ### Option A: Deploy via Render Blueprint (`render.yaml`)
-1. Push this repository (without `.env`) to GitHub (`https://github.com/Victorraj020/JOVEO-TALENT-MARKET-`).
-2. In the [Render Dashboard](https://dashboard.render.com/), click **New + → Blueprint** and connect your GitHub repository.
-3. Render automatically reads `render.yaml`:
+1. In the [Render Dashboard](https://dashboard.render.com/), click **New + → Blueprint** and select `Victorraj020/JOVEO-TALENT-MARKET-` (or use the direct [Render Blueprint deploy link](https://dashboard.render.com/blueprint/new?repo=https://github.com/Victorraj020/JOVEO-TALENT-MARKET-)).
+2. Render automatically reads `render.yaml`:
    - **Runtime:** Python (`PYTHON_VERSION=3.12.10`)
    - **Build Command:** `pip install --upgrade pip && pip install -r requirements.txt`
    - **Start Command:** `streamlit run app.py --server.address=0.0.0.0 --server.port=$PORT --server.headless=true`
    - **Health Check Path:** `/_stcore/health`
-4. When prompted for `sync: false` environment variables, enter your secrets in Render (never commit them):
-   - `ADZUNA_APP_ID`
-   - `ADZUNA_APP_KEY`
-   - `GOOGLE_API_KEY` (or `OPENAI_API_KEY` if setting `LLM_PROVIDER=openai`)
-5. Click **Apply** and wait for the build and health check to pass.
+3. Configure environment variables in Render (never commit secrets):
+   - `GOOGLE_API_KEY` (or `OPENAI_API_KEY` with `LLM_PROVIDER=openai`)
+   - `ADZUNA_APP_ID` / `ADZUNA_APP_KEY` (optional — with `JOBS_PROVIDER=auto`, the app automatically falls back to the free Remotive & Arbeitnow public APIs when Adzuna keys are omitted)
+4. Click **Deploy Blueprint** and wait for the build and health check to pass.
 
 ### Option B: Manual Render Web Service
-1. In Render, click **New + → Web Service** and select your GitHub repo.
+1. In Render, click **New + → Web Service** and select `Victorraj020/JOVEO-TALENT-MARKET-`.
 2. Configure:
    - **Environment:** `Python 3`
    - **Build Command:** `pip install --upgrade pip && pip install -r requirements.txt`
    - **Start Command:** `streamlit run app.py --server.address=0.0.0.0 --server.port=$PORT --server.headless=true`
 3. Under **Environment → Environment Variables**, add:
    - `PYTHON_VERSION=3.12.10`
-   - `ADZUNA_APP_ID=<your_adzuna_app_id>`
-   - `ADZUNA_APP_KEY=<your_adzuna_app_key>`
+   - `JOBS_PROVIDER=auto`
    - `LLM_PROVIDER=gemini`
    - `GOOGLE_API_KEY=<your_google_api_key>`
+   - *(Optional)* `ADZUNA_APP_ID` and `ADZUNA_APP_KEY`
 
 ### Post-Deployment Verification Checklist
 Once Render shows **Live** and gives you your `https://<service>.onrender.com` URL:
 1. Open `https://<service>.onrender.com/_stcore/health` and confirm it returns `ok`.
-2. Open the app UI and verify the sidebar shows **Adzuna API: Configured** and **LLM Provider: `gemini` configured**.
+2. Open the app UI and verify the sidebar shows your active Jobs API (`Adzuna` or `Free Public (Remotive + Arbeitnow)`) and LLM provider status.
 3. Test a **clear request** (`Data Analyst`, `Bangalore`, `INR`) → verify it skips clarification and generates downloadable JSON/Markdown reports.
 4. Test an **ambiguous request** (`Engineer`, `Texas`, `USD`) → verify it pauses for clarification, preserves the **Active Thread ID**, and resumes on the same thread when you submit answers and click **Resume Agent**.
 
