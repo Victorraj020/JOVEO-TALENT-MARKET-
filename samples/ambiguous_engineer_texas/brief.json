@@ -1,0 +1,232 @@
+{
+  "summary": "Analysis of 13 unique Engineer postings in Texas shows active hiring led by Dell Technologies. Disclosed annual compensation (10 postings) centers around a median of $163,000 (middle 50%: $153,250–$172,750). Top requested capabilities include Python, AWS, PostgreSQL.",
+  "hiring_outlook": {
+    "rating": "Competitive",
+    "reason": "Moderate-to-active demand (13 postings) requires clear compensation positioning and targeted skills.",
+    "supply_limitation_note": "Job postings reflect active employer demand only; they do not directly measure total available candidate supply or passive talent pool size."
+  },
+  "demand": {
+    "total_unique_postings": 13,
+    "recency_summary": "6 posted in last 7 days; 13 posted in last 30 days out of 13 unique postings.",
+    "recent_7d_count": 6,
+    "recent_30d_count": 13,
+    "top_employers": [
+      {
+        "employer": "Dell Technologies",
+        "count": 3
+      },
+      {
+        "employer": "Indeed",
+        "count": 3
+      },
+      {
+        "employer": "Atlassian",
+        "count": 3
+      },
+      {
+        "employer": "Oracle",
+        "count": 2
+      },
+      {
+        "employer": "H-E-B Digital",
+        "count": 2
+      }
+    ],
+    "location_distribution": [
+      {
+        "location": "Austin, TX",
+        "count": 8,
+        "percentage": 61.5
+      },
+      {
+        "location": "Dallas, TX",
+        "count": 5,
+        "percentage": 38.5
+      }
+    ],
+    "hiring_concentration": "Top 3 named employers account for 9/13 postings (69.2%)."
+  },
+  "compensation": {
+    "currency": "USD",
+    "period": "annual",
+    "disclosed_count": 10,
+    "disclosed_percentage": 76.9,
+    "min_salary": 135000.0,
+    "max_salary": 197000.0,
+    "median_salary": 163000.0,
+    "p25_salary": 153250.0,
+    "p75_salary": 172750.0,
+    "hourly_converted_count": 2,
+    "assumptions": [
+      "All disclosed salaries normalized to annual USD.",
+      "2 hourly posting(s) annualized assuming 2,080 hours/year (40 hrs/week × 52 weeks)."
+    ]
+  },
+  "skills": {
+    "total_postings_analyzed": 13,
+    "top_skills": [
+      {
+        "skill": "Python",
+        "count": 13,
+        "percentage": 100.0,
+        "evidence_count": 13
+      },
+      {
+        "skill": "AWS",
+        "count": 10,
+        "percentage": 76.9,
+        "evidence_count": 10
+      },
+      {
+        "skill": "PostgreSQL",
+        "count": 8,
+        "percentage": 61.5,
+        "evidence_count": 8
+      },
+      {
+        "skill": "Docker",
+        "count": 8,
+        "percentage": 61.5,
+        "evidence_count": 8
+      },
+      {
+        "skill": "CI/CD",
+        "count": 5,
+        "percentage": 38.5,
+        "evidence_count": 5
+      },
+      {
+        "skill": "Kubernetes",
+        "count": 5,
+        "percentage": 38.5,
+        "evidence_count": 5
+      },
+      {
+        "skill": "Git",
+        "count": 5,
+        "percentage": 38.5,
+        "evidence_count": 5
+      },
+      {
+        "skill": "Go",
+        "count": 5,
+        "percentage": 38.5,
+        "evidence_count": 5
+      },
+      {
+        "skill": "JavaScript",
+        "count": 3,
+        "percentage": 23.1,
+        "evidence_count": 3
+      },
+      {
+        "skill": "TypeScript",
+        "count": 3,
+        "percentage": 23.1,
+        "evidence_count": 3
+      },
+      {
+        "skill": "Node.js",
+        "count": 3,
+        "percentage": 23.1,
+        "evidence_count": 3
+      },
+      {
+        "skill": "React",
+        "count": 3,
+        "percentage": 23.1,
+        "evidence_count": 3
+      }
+    ],
+    "normalization_merges_applied": [
+      "Postgres -> PostgreSQL",
+      "js -> JavaScript"
+    ]
+  },
+  "insights": [
+    {
+      "title": "Active Posting Volume & Recency",
+      "confidence": "Medium",
+      "evidence_count": 13,
+      "explanation": "6 posted in last 7 days; 13 posted in last 30 days out of 13 unique postings."
+    },
+    {
+      "title": "Employer Hiring Concentration",
+      "confidence": "Medium",
+      "evidence_count": 13,
+      "explanation": "Top 3 named employers account for 9/13 postings (69.2%)."
+    },
+    {
+      "title": "Compensation Transparency",
+      "confidence": "Medium",
+      "evidence_count": 10,
+      "explanation": "10 of 13 postings (76.9%) disclosed salary details."
+    },
+    {
+      "title": "Core Skill Demand: Python",
+      "confidence": "Medium",
+      "evidence_count": 13,
+      "explanation": "Python appeared in 13 of 13 postings (100.0%)."
+    }
+  ],
+  "recommendations": {
+    "suggested_title": "Engineer",
+    "salary_band": "$153,250 – $172,750 USD/year (median $163,000)",
+    "top_skills_for_jd": [
+      "Python",
+      "AWS",
+      "PostgreSQL",
+      "Docker",
+      "CI/CD"
+    ],
+    "rationale": "Aligning the job title and highlighting Python, AWS, PostgreSQL matches the highest-frequency employer requirements observed."
+  },
+  "run_notes": {
+    "run_date": "2026-12-11 20:22 UTC",
+    "thread_id": "sample-ambig-texas",
+    "original_request": {
+      "role": "Engineer",
+      "location": "Texas",
+      "seniority": "Any",
+      "work_mode": "Any",
+      "preferred_currency": "USD"
+    },
+    "clarification_qa": [
+      {
+        "question": "What specialization or discipline of Engineer do you need (e.g., Software, Data, ML, Mechanical, Cloud)?",
+        "answer": "Software"
+      },
+      {
+        "question": "Which specific city or metro area in Texas (or state-wide remote) are you targeting?",
+        "answer": "Austin, TX"
+      },
+      {
+        "question": "What seniority level and work mode (Remote, Hybrid, On-site) do you prefer?",
+        "answer": "Senior Hybrid"
+      }
+    ],
+    "searches_performed": [
+      {
+        "attempt": 1,
+        "query": "Senior Software Engineer",
+        "location": "Austin, TX",
+        "country": "us",
+        "reason": "Initial targeted search",
+        "results_count": 14
+      }
+    ],
+    "broadening_retries": 0,
+    "raw_postings_fetched": 14,
+    "unique_postings_analyzed": 13,
+    "batches_processed": 1,
+    "assumptions": [
+      "Removed 1 duplicate posting(s) across search results.",
+      "All disclosed salaries normalized to annual USD.",
+      "2 hourly posting(s) annualized assuming 2,080 hours/year (40 hrs/week × 52 weeks)."
+    ],
+    "missing_information": [],
+    "errors": [],
+    "warnings": [],
+    "data_mode": "mock_demo"
+  }
+}

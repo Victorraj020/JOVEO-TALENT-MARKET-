@@ -1,0 +1,11 @@
+[project]
+name = "joveo-talent-market-scout"
+version = "0.1.0"
+description = "Joveo Talent Market Scout Agent built with LangGraph, LangChain, Adzuna API, and Streamlit"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-v --tb=short"
+
