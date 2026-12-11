@@ -311,6 +311,8 @@ class FreePublicJobsClient:
         client = self._http_client or httpx.Client()
         query_terms = [t.lower() for t in query.split() if len(t) > 1]
         loc_lower = location.strip().lower()
+        provider_errors: list[str] = []
+        succeeded_providers = 0
 
         try:
             # 1. Remotive search
@@ -321,8 +323,19 @@ class FreePublicJobsClient:
                     timeout=self.timeout_seconds,
                 )
                 if resp.status_code == 200:
+                    succeeded_providers += 1
                     data = resp.json()
-                    for item in data.get("jobs", []):
+                    jobs = data.get("jobs", [])
+                    # If exact multi-word query yields 0, retry with the last keyword (e.g. "Junior software" -> "software")
+                    if not jobs and len(query_terms) > 1:
+                        resp2 = client.get(
+                            self.REMOTIVE_URL,
+                            params={"search": query_terms[-1], "limit": min(max_results, 50)},
+                            timeout=self.timeout_seconds,
+                        )
+                        if resp2.status_code == 200:
+                            jobs = resp2.json().get("jobs", [])
+                    for item in jobs:
                         if not isinstance(item, dict):
                             continue
                         loc_str = str(item.get("candidate_required_location") or "Remote").strip()
@@ -340,7 +353,10 @@ class FreePublicJobsClient:
                         )
                         if len(postings) >= max_results:
                             break
+                else:
+                    provider_errors.append(f"Remotive HTTP {resp.status_code}")
             except Exception as exc:
+                provider_errors.append(f"Remotive: {exc}")
                 logger.warning("Remotive fetch warning", extra={"extra_fields": {"error": str(exc)}})
 
             # 2. Arbeitnow search if more results needed
@@ -348,6 +364,7 @@ class FreePublicJobsClient:
                 try:
                     resp = client.get(self.ARBEITNOW_URL, timeout=self.timeout_seconds)
                     if resp.status_code == 200:
+                        succeeded_providers += 1
                         data = resp.json()
                         for item in data.get("data", []):
                             if not isinstance(item, dict):
@@ -375,11 +392,20 @@ class FreePublicJobsClient:
                             )
                             if len(postings) >= max_results:
                                 break
+                    else:
+                        provider_errors.append(f"Arbeitnow HTTP {resp.status_code}")
                 except Exception as exc:
+                    provider_errors.append(f"Arbeitnow: {exc}")
                     logger.warning("Arbeitnow fetch warning", extra={"extra_fields": {"error": str(exc)}})
         finally:
             if owns_client:
                 client.close()
+
+        if succeeded_providers == 0 and provider_errors:
+            raise AdzunaAPIError(
+                "Unable to reach public jobs APIs (" + "; ".join(provider_errors) + "). "
+                "Ensure the app is running with outbound internet access."
+            )
 
         return postings[:max_results]
 
