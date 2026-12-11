@@ -65,6 +65,7 @@ class Settings:
     adzuna_app_id: str
     adzuna_app_key: str
     adzuna_default_country: str
+    jobs_provider: str
     llm_provider: str
     google_api_key: str
     gemini_model: str
@@ -102,6 +103,7 @@ def get_settings() -> Settings:
         adzuna_app_id=os.getenv("ADZUNA_APP_ID", "").strip(),
         adzuna_app_key=os.getenv("ADZUNA_APP_KEY", "").strip(),
         adzuna_default_country=os.getenv("ADZUNA_DEFAULT_COUNTRY", "us").strip().lower(),
+        jobs_provider=os.getenv("JOBS_PROVIDER", "auto").strip().lower(),
         llm_provider=os.getenv("LLM_PROVIDER", "gemini").strip().lower(),
         google_api_key=os.getenv("GOOGLE_API_KEY", "").strip(),
         gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip(),

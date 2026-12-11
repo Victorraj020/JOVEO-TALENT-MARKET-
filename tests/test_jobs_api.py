@@ -6,7 +6,7 @@ import json
 import httpx
 import pytest
 
-from scout.jobs_api import AdzunaAPIError, AdzunaClient, AdzunaConfigError
+from scout.jobs_api import AdzunaAPIError, AdzunaClient, AdzunaConfigError, FreePublicJobsClient
 from scout.tools import search_adzuna_jobs, set_jobs_client_override
 
 
@@ -79,4 +79,34 @@ def test_langchain_tool_wraps_client_cleanly():
     assert parsed["ok"] is True
     assert parsed["count"] == 1
     assert parsed["postings"][0]["employer"] == "Acme"
+
+
+def test_free_public_jobs_client_normalizes_remotive_and_arbeitnow():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "remotive.com" in str(request.url):
+            return httpx.Response(
+                200,
+                json={
+                    "jobs": [
+                        {
+                            "id": 42,
+                            "title": "Data Analyst",
+                            "company_name": "RemoteCo",
+                            "candidate_required_location": "Worldwide",
+                            "description": "<p>Python and SQL</p>",
+                            "publication_date": "2026-12-10T00:00:00",
+                            "url": "https://remotive.com/job/42",
+                        }
+                    ]
+                },
+            )
+        return httpx.Response(200, json={"data": []})
+
+    mock_http = httpx.Client(transport=httpx.MockTransport(handler))
+    client = FreePublicJobsClient(http_client=mock_http)
+    postings = client.search_jobs("Data Analyst", "Remote", max_results=10)
+    assert len(postings) == 1
+    assert postings[0].source == "remotive"
+    assert postings[0].employer == "RemoteCo"
+    assert postings[0].description == "Python and SQL"
 

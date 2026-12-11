@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import html
 import math
+import re
 import time
 from typing import Any
 import httpx
@@ -277,4 +279,108 @@ class AdzunaClient:
                 client.close()
 
         return postings
+
+
+_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def _strip_html(text: str) -> str:
+    return re.sub(r"\s+", " ", _TAG_RE.sub(" ", html.unescape(text or ""))).strip()
+
+
+class FreePublicJobsClient:
+    """Zero-key public jobs client using Remotive & Arbeitnow (no credit card or API key required)."""
+
+    REMOTIVE_URL = "https://remotive.com/api/remote-jobs"
+    ARBEITNOW_URL = "https://www.arbeitnow.com/api/job-board-api"
+
+    def __init__(self, timeout_seconds: float = 15.0, http_client: httpx.Client | None = None) -> None:
+        self.timeout_seconds = timeout_seconds
+        self._http_client = http_client
+
+    def search_jobs(
+        self,
+        query: str,
+        location: str = "",
+        country: str | None = None,
+        max_results: int = 50,
+    ) -> list[JobPosting]:
+        """Fetch live job postings from Remotive and Arbeitnow without requiring API keys."""
+        postings: list[JobPosting] = []
+        owns_client = self._http_client is None
+        client = self._http_client or httpx.Client()
+        query_terms = [t.lower() for t in query.split() if len(t) > 1]
+        loc_lower = location.strip().lower()
+
+        try:
+            # 1. Remotive search
+            try:
+                resp = client.get(
+                    self.REMOTIVE_URL,
+                    params={"search": query, "limit": min(max_results, 50)},
+                    timeout=self.timeout_seconds,
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    for item in data.get("jobs", []):
+                        if not isinstance(item, dict):
+                            continue
+                        loc_str = str(item.get("candidate_required_location") or "Remote").strip()
+                        postings.append(
+                            JobPosting(
+                                posting_id=f"remotive-{item.get('id', '')}",
+                                source="remotive",
+                                title=str(item.get("title") or "Untitled Role").strip(),
+                                employer=str(item.get("company_name") or "Undisclosed Employer").strip(),
+                                location=loc_str,
+                                description=_strip_html(str(item.get("description") or "")),
+                                posted_date=str(item.get("publication_date") or "").strip() or None,
+                                url=str(item.get("url") or "").strip() or None,
+                            )
+                        )
+                        if len(postings) >= max_results:
+                            break
+            except Exception as exc:
+                logger.warning("Remotive fetch warning", extra={"extra_fields": {"error": str(exc)}})
+
+            # 2. Arbeitnow search if more results needed
+            if len(postings) < max_results:
+                try:
+                    resp = client.get(self.ARBEITNOW_URL, timeout=self.timeout_seconds)
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        for item in data.get("data", []):
+                            if not isinstance(item, dict):
+                                continue
+                            title = str(item.get("title") or "").strip()
+                            desc = _strip_html(str(item.get("description") or ""))
+                            item_loc = str(item.get("location") or "").strip()
+                            haystack = f"{title} {desc}".lower()
+                            if query_terms and not any(t in haystack for t in query_terms):
+                                continue
+                            if loc_lower and loc_lower not in {"any", "remote", "anywhere"}:
+                                if loc_lower not in item_loc.lower() and not item.get("remote"):
+                                    continue
+                            postings.append(
+                                JobPosting(
+                                    posting_id=f"arbeitnow-{item.get('slug', '')}",
+                                    source="arbeitnow",
+                                    title=title or "Untitled Role",
+                                    employer=str(item.get("company_name") or "Undisclosed Employer").strip(),
+                                    location=item_loc or ("Remote" if item.get("remote") else ""),
+                                    description=desc,
+                                    posted_date=str(item.get("created_at") or "").strip() or None,
+                                    url=str(item.get("url") or "").strip() or None,
+                                )
+                            )
+                            if len(postings) >= max_results:
+                                break
+                except Exception as exc:
+                    logger.warning("Arbeitnow fetch warning", extra={"extra_fields": {"error": str(exc)}})
+        finally:
+            if owns_client:
+                client.close()
+
+        return postings[:max_results]
+
 

@@ -90,8 +90,10 @@ def main() -> None:
 
     with st.sidebar:
         st.header("Configuration Status")
-        if settings.has_adzuna_credentials:
-            st.success("Adzuna API: Configured")
+        if settings.has_adzuna_credentials and settings.jobs_provider != "free_public":
+            st.success("Jobs API: Adzuna (Configured)")
+        elif settings.jobs_provider in ("auto", "free_public"):
+            st.info("Jobs API: Free Public (Remotive + Arbeitnow — no key or card needed)")
         else:
             st.error("Adzuna API: Missing `ADZUNA_APP_ID` / `ADZUNA_APP_KEY` in `.env`")
 
@@ -129,10 +131,10 @@ def main() -> None:
     if submitted:
         if not role.strip() or not location.strip():
             st.error("Please enter both a Job Role and a Location.")
-        elif not settings.has_adzuna_credentials:
+        elif settings.jobs_provider == "adzuna" and not settings.has_adzuna_credentials:
             st.error(
                 "Adzuna API credentials are missing. Please configure `ADZUNA_APP_ID` and `ADZUNA_APP_KEY` "
-                "in your `.env` file before running a live market analysis."
+                "or set `JOBS_PROVIDER=auto`."
             )
         else:
             # Start a fresh thread for a brand-new Analyse Market submission

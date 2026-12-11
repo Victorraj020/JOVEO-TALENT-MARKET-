@@ -7,7 +7,8 @@ from typing import Any
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.tools import tool
 
-from scout.jobs_api import AdzunaAPIError, AdzunaClient, AdzunaConfigError
+from scout.config import get_settings
+from scout.jobs_api import AdzunaAPIError, AdzunaClient, AdzunaConfigError, FreePublicJobsClient
 
 # Optional injectable client for unit tests without live HTTP
 _OVERRIDE_CLIENT: AdzunaClient | None = None
@@ -37,7 +38,16 @@ def search_adzuna_jobs(
     Returns:
         JSON string containing normalized job postings and any error/warning metadata.
     """
-    client = _OVERRIDE_CLIENT or AdzunaClient()
+    if _OVERRIDE_CLIENT is not None:
+        client: Any = _OVERRIDE_CLIENT
+    else:
+        settings = get_settings()
+        if settings.jobs_provider == "free_public" or (
+            settings.jobs_provider == "auto" and not settings.has_adzuna_credentials
+        ):
+            client = FreePublicJobsClient()
+        else:
+            client = AdzunaClient()
     try:
         postings = client.search_jobs(
             query=query,

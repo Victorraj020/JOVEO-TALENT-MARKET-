@@ -9,6 +9,8 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.10
+      - key: JOBS_PROVIDER
+        value: auto
       - key: LLM_PROVIDER
         value: gemini
       - key: GEMINI_MODEL
