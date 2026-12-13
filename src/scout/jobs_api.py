@@ -283,7 +283,7 @@ class AdzunaClient:
 
 _TAG_RE = re.compile(r"<[^>]+>")
 _SALARY_RANGE_RE = re.compile(
-    r"([$£€₹])\s*(\d{2,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(k|K)?\s*(?:-|to|–|—)\s*([$£€₹])?\s*(\d{2,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(k|K)?(?:\s*(?:/|per\s+)?(hr|hour|yr|year|annum|month))?",
+    r"(?P<sym>[$£€₹])\s*(?P<min>\d{2,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(?P<kmin>k|K)?\s*(?:-|to|–|—)\s*(?:[$£€₹])?\s*(?P<max>\d{2,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(?P<kmax>k|K)?(?:\s*(?:/|per\s+)?(?P<unit>hr|hour|yr|year|annum|month))?",
     re.IGNORECASE,
 )
 _SYM_CURRENCY = {"$": "USD", "£": "GBP", "€": "EUR", "₹": "INR"}
@@ -296,7 +296,12 @@ def extract_salary_from_text(text: str) -> tuple[float | None, float | None, str
     match = _SALARY_RANGE_RE.search(text)
     if not match:
         return None, None, None, "unknown"
-    sym, raw_min, k_min, _, raw_max, k_max, unit = match.groups()
+    sym = match.group("sym")
+    raw_min = match.group("min")
+    k_min = match.group("kmin")
+    raw_max = match.group("max")
+    k_max = match.group("kmax")
+    unit = match.group("unit")
     try:
         v_min = float(raw_min.replace(",", "")) * (1000.0 if k_min else 1.0)
         v_max = float(raw_max.replace(",", "")) * (1000.0 if k_max else 1.0)
