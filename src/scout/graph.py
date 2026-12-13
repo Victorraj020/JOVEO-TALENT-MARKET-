@@ -10,12 +10,15 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
-from langgraph.types import interrupt
+from langgraph.store.base import BaseStore
+from langgraph.store.memory import InMemoryStore
+from langgraph.types import Send, interrupt
 
 from scout.analysis import (
     analyze_batch,
     compute_confidence,
     deduplicate_postings,
+    filter_relevant_postings,
     format_currency,
     merge_batch_results,
     split_into_batches,
@@ -49,7 +52,7 @@ from scout.prompts import (
 )
 from scout.renderer import render_brief_json, render_brief_markdown
 from scout.state import ScoutState
-from scout.tools import bind_jobs_tool, search_adzuna_jobs, set_jobs_client_override
+from scout.tools import bind_jobs_tool, search_job_postings, set_jobs_client_override
 
 logger = get_logger(__name__)
 
@@ -186,15 +189,25 @@ def _deterministic_narrative(
         f"Top requested capabilities include {', '.join(top_skills_names[:3]) if top_skills_names else 'domain-specific technical skills'}."
     )
 
-    if n >= 30:
-        rating: Literal["Favourable", "Competitive", "Hard to fill"] = "Competitive"
-        reason = f"High employer demand ({n} active postings) means multiple teams are competing for the same {req.role} profile."
-    elif n >= 10:
+    employer_n = len(demand.top_employers)
+    if n >= 40:
+        rating: Literal["Favourable", "Competitive", "Hard to fill"] = "Hard to fill"
+        reason = (
+            f"High active employer demand ({n} unique postings) means many teams are chasing the same "
+            f"{req.role} profile; expect longer time-to-hire or premium pay."
+        )
+    elif n >= 12:
         rating = "Competitive"
-        reason = f"Moderate-to-active demand ({n} postings) requires clear compensation positioning and targeted skills."
+        reason = (
+            f"Multiple employers are posting for this profile ({n} unique postings"
+            f"{f' across {employer_n} named employers' if employer_n else ''}); pay and ad quality matter."
+        )
     else:
-        rating = "Hard to fill"
-        reason = f"Low posting volume ({n} postings) indicates a specialized or constrained local market where sourcing may take longer."
+        rating = "Favourable"
+        reason = (
+            f"Active posting volume is limited ({n} unique postings) in this search slice, so competing "
+            "employer demand appears lighter. This is demand-side evidence only, not candidate-supply data."
+        )
 
     insights = [
         MarketInsight(
@@ -259,10 +272,12 @@ def build_scout_graph(
     llm: BaseChatModel | None = None,
     jobs_client: AdzunaClient | None = None,
     settings: Settings | None = None,
+    store: BaseStore | None = None,
 ):
     """Build and compile the LangGraph StateGraph for the Talent Market Scout Agent."""
     cfg = settings or get_settings()
     saver = checkpointer or MemorySaver()
+    mem_store = store or InMemoryStore()
     if jobs_client is not None:
         set_jobs_client_override(jobs_client)
 
@@ -274,16 +289,39 @@ def build_scout_graph(
         except LLMConfigError:
             return None
 
-    # 1. Node: Intake and Validation
-    def intake_and_validate(state: ScoutState) -> dict[str, Any]:
+    # 1. Node: Intake and Validation (with Long-Term Store for user preferences)
+    def intake_and_validate(state: ScoutState, store: BaseStore) -> dict[str, Any]:
         req_dict = state.get("original_request") or {}
+        user_id = str(state.get("user_id") or "default-user").strip()
         role = str(state.get("role") or req_dict.get("role") or "").strip()
         location = str(state.get("location") or req_dict.get("location") or "").strip()
         seniority = str(state.get("seniority") or req_dict.get("seniority") or "Any").strip()
         work_mode = str(state.get("work_mode") or req_dict.get("work_mode") or "Any").strip()
-        preferred_currency = str(
-            state.get("preferred_currency") or req_dict.get("preferred_currency") or "USD"
+
+        raw_currency = str(
+            state.get("preferred_currency") or req_dict.get("preferred_currency") or ""
         ).strip().upper()
+        # Long-term memory: recall saved preferred_currency if not explicitly provided
+        saved_item = store.get(("user_prefs", user_id), "defaults")
+        if not raw_currency or raw_currency == "AUTO":
+            preferred_currency = (
+                str(saved_item.value.get("preferred_currency", "USD")).upper()
+                if saved_item and isinstance(saved_item.value, dict)
+                else "USD"
+            )
+        else:
+            preferred_currency = raw_currency
+
+        # Persist user preferences across runs
+        store.put(
+            ("user_prefs", user_id),
+            "defaults",
+            {
+                "preferred_currency": preferred_currency,
+                "seniority": seniority,
+                "work_mode": work_mode,
+            },
+        )
 
         det_eval = _deterministic_intake_check(role, location)
         eval_result = det_eval
@@ -476,6 +514,34 @@ def build_scout_graph(
             "status": "fetching_jobs",
         }
 
+    # 3b. Node: Optional Second HITL Pause — Search Plan Approval / Edit
+    def route_after_plan(state: ScoutState) -> Literal["approve_search_plan", "fetch_jobs"]:
+        if state.get("require_plan_approval"):
+            return "approve_search_plan"
+        return "fetch_jobs"
+
+    def approve_search_plan(state: ScoutState) -> dict[str, Any]:
+        plan_dict = dict(state.get("search_plan") or {})
+        resume_payload = interrupt(
+            {
+                "type": "plan_approval",
+                "search_plan": plan_dict,
+            }
+        )
+        if isinstance(resume_payload, dict):
+            if resume_payload.get("primary_query"):
+                plan_dict["primary_query"] = str(resume_payload["primary_query"]).strip()
+            if "location" in resume_payload and resume_payload["location"] is not None:
+                plan_dict["location"] = str(resume_payload["location"]).strip()
+            if isinstance(resume_payload.get("alternative_titles"), list):
+                plan_dict["alternative_titles"] = [
+                    str(t).strip() for t in resume_payload["alternative_titles"] if str(t).strip()
+                ]
+        return {
+            "search_plan": plan_dict,
+            "status": "fetching_jobs",
+        }
+
     # 4. Node: Job Fetching (uses LangChain @tool bound to LLM)
     def fetch_jobs(state: ScoutState) -> dict[str, Any]:
         plan = SearchPlan.model_validate(state["search_plan"])
@@ -519,31 +585,41 @@ def build_scout_graph(
                 )
                 tool_calls = getattr(ai_msg, "tool_calls", None) or []
                 for tc in tool_calls:
-                    if tc.get("name") == "search_adzuna_jobs":
+                    if tc.get("name") in {"search_job_postings", "search_adzuna_jobs"}:
                         called_args = dict(tc.get("args") or {})
                         called_args.setdefault("query", query)
                         called_args.setdefault("location", location)
                         called_args.setdefault("country_code", plan.country_code)
                         called_args.setdefault("max_results", plan.max_results)
-                        tool_output_json = search_adzuna_jobs.invoke(called_args)
-                        # Record ToolMessage trace for cleanliness
+                        tool_output_json = search_job_postings.invoke(called_args)
                         _ = ToolMessage(content=tool_output_json, tool_call_id=tc.get("id", "call_1"))
                         break
             except Exception as exc:
                 logger.warning("Tool-bound LLM invocation failed; invoking @tool directly", extra={"extra_fields": {"error": str(exc)}})
 
         if tool_output_json is None:
-            tool_output_json = search_adzuna_jobs.invoke(tool_args)
+            tool_output_json = search_job_postings.invoke(tool_args)
 
         parsed = json.loads(tool_output_json)
-        fetched_count = int(parsed.get("count") or 0)
         if not parsed.get("ok") and parsed.get("error"):
             errors.append(f"Search attempt {retry_count + 1} error: {parsed['error']}")
-        elif fetched_count == 0:
-            warnings.append(f"Search attempt {retry_count + 1} ('{query}' in '{location}') returned 0 postings.")
 
-        new_postings = parsed.get("postings") or []
-        raw_postings.extend(new_postings)
+        new_models = [JobPosting.model_validate(d) for d in (parsed.get("postings") or [])]
+        relevant = filter_relevant_postings(
+            new_models,
+            query=query,
+            location=location,
+            relax_location=retry_count >= 2,
+        )
+        if new_models and len(relevant) < len(new_models):
+            warnings.append(
+                f"Search attempt {retry_count + 1}: kept {len(relevant)}/{len(new_models)} "
+                "postings after relevance filtering."
+            )
+        fetched_count = len(relevant)
+        if fetched_count == 0 and parsed.get("ok"):
+            warnings.append(f"Search attempt {retry_count + 1} ('{query}' in '{location}') returned 0 relevant postings.")
+        raw_postings.extend([p.model_dump() for p in relevant])
 
         attempts.append(
             SearchQueryStep(
@@ -570,12 +646,22 @@ def build_scout_graph(
         postings = [JobPosting.model_validate(d) for d in raw_dicts]
         unique, removed = deduplicate_postings(postings)
         assumptions = list(state.get("assumptions") or [])
+        warnings = list(state.get("warnings") or [])
         if removed > 0:
             assumptions.append(f"Removed {removed} duplicate posting(s) across search results.")
+        public_sources = {"remotive", "jobicy", "remoteok", "himalayas", "arbeitnow"}
+        if unique and any(p.source in public_sources for p in unique):
+            note = (
+                "Live results come from no-login public boards (Remotive, Jobicy, RemoteOK, "
+                "Himalayas, Arbeitnow). Coverage is predominantly remote/global, not a single local classifieds market."
+            )
+            if note not in warnings:
+                warnings.append(note)
 
         return {
             "deduplicated_postings": [p.model_dump() for p in unique],
             "assumptions": assumptions,
+            "warnings": warnings,
             "status": "evaluating_sufficiency",
         }
 
@@ -598,13 +684,13 @@ def build_scout_graph(
         }
 
     # Conditional Edge B
-    def route_after_sufficiency(state: ScoutState) -> Literal["broaden_search", "analyze_market"]:
+    def route_after_sufficiency(state: ScoutState) -> Literal["broaden_search", "dispatch_batches"]:
         if state.get("is_search_sufficient"):
-            return "analyze_market"
+            return "dispatch_batches"
         retry_count = int(state.get("retry_count") or 0)
         if retry_count < cfg.max_broadening_retries:
             return "broaden_search"
-        return "analyze_market"
+        return "dispatch_batches"
 
     # 7. Node: Search Broadening
     def broaden_search(state: ScoutState) -> dict[str, Any]:
@@ -614,33 +700,58 @@ def build_scout_graph(
             "status": f"broadening_search_retry_{next_retry}",
         }
 
-    # 8. Node: Market Analysis (with >200 batch splitting and merging)
-    def analyze_market(state: ScoutState) -> dict[str, Any]:
+    # 8a. Node: Dispatch Batches (splits >200 postings for parallel Send)
+    def dispatch_batches(state: ScoutState) -> dict[str, Any]:
         unique_dicts = state.get("deduplicated_postings") or []
         postings = [JobPosting.model_validate(d) for d in unique_dicts]
-        target_currency = state.get("preferred_currency") or "USD"
-
         batches = split_into_batches(
             postings,
             batch_size=cfg.batch_size,
             split_threshold=cfg.batch_split_threshold,
         )
-        batch_outputs = [analyze_batch(b, target_currency=target_currency) for b in batches]
+        return {
+            "analysis_batches": [[p.model_dump() for p in b] for b in batches],
+            "batches_processed": max(1, len(batches)),
+            "status": "analyzing_batches",
+        }
+
+    def fan_out_batches(state: ScoutState) -> list[Send] | str:
+        batches = state.get("analysis_batches") or []
+        target_currency = state.get("preferred_currency") or "USD"
+        if not batches:
+            return "merge_batches"
+        return [
+            Send("analyze_batch_worker", {"batch": b, "preferred_currency": target_currency})
+            for b in batches
+        ]
+
+    # 8b. Worker Node: Parallel Batch Analysis via Send
+    def analyze_batch_worker(worker_state: dict[str, Any]) -> dict[str, Any]:
+        batch_dicts = worker_state.get("batch") or []
+        target_currency = worker_state.get("preferred_currency") or "USD"
+        postings = [JobPosting.model_validate(d) for d in batch_dicts]
+        batch_out = analyze_batch(postings, target_currency=target_currency)
+        return {"batch_results": [batch_out]}
+
+    # 8c. Node: Merge Parallel Batch Results
+    def merge_batches(state: ScoutState) -> dict[str, Any]:
+        target_currency = state.get("preferred_currency") or "USD"
+        batch_outputs = state.get("batch_results") or []
         demand, comp, skills = merge_batch_results(batch_outputs, target_currency=target_currency)
 
+        total_postings = demand.total_unique_postings
+        batches_processed = int(state.get("batches_processed") or 1)
         assumptions = list(state.get("assumptions") or [])
         for a in comp.assumptions:
             if a not in assumptions:
                 assumptions.append(a)
-        if len(batches) > 1:
+        if batches_processed > 1:
             assumptions.append(
-                f"Dataset exceeded {cfg.batch_split_threshold} postings ({len(postings)} total); "
-                f"processed in {len(batches)} independent batches of up to {cfg.batch_size}."
+                f"Dataset exceeded {cfg.batch_split_threshold} postings ({total_postings} total); "
+                f"processed in {batches_processed} parallel batches via LangGraph Send."
             )
 
         return {
-            "analysis_batches": [[p.model_dump() for p in b] for b in batches],
-            "batches_processed": max(1, len(batches)),
             "demand_analysis": demand.model_dump(),
             "compensation_analysis": comp.model_dump(),
             "skills_analysis": skills.model_dump(),
@@ -650,7 +761,14 @@ def build_scout_graph(
 
     # 9. Node: Structured Brief Generation
     def generate_brief(state: ScoutState) -> dict[str, Any]:
-        req = HiringRequest.model_validate(state["original_request"])
+        original = HiringRequest.model_validate(state["original_request"])
+        req = HiringRequest(
+            role=str(state.get("role") or original.role),
+            location=str(state.get("location") or original.location),
+            seniority=str(state.get("seniority") or original.seniority),
+            work_mode=str(state.get("work_mode") or original.work_mode),
+            preferred_currency=str(state.get("preferred_currency") or original.preferred_currency),
+        )
         demand = DemandAnalysis.model_validate(state["demand_analysis"])
         comp = CompensationAnalysis.model_validate(state["compensation_analysis"])
         skills = SkillsAnalysis.model_validate(state["skills_analysis"])
@@ -690,7 +808,8 @@ def build_scout_graph(
         run_notes = RunNotes(
             run_date=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
             thread_id=str(state.get("thread_id") or "default-thread"),
-            original_request=req,
+            original_request=original,
+            analyzed_request=req,
             clarification_qa=qa_models,
             searches_performed=search_models,
             broadening_retries=int(state.get("retry_count") or 0),
@@ -745,11 +864,14 @@ def build_scout_graph(
     builder.add_node("intake_and_validate", intake_and_validate)
     builder.add_node("clarify_request", clarify_request)
     builder.add_node("plan_search", plan_search)
+    builder.add_node("approve_search_plan", approve_search_plan)
     builder.add_node("fetch_jobs", fetch_jobs)
     builder.add_node("deduplicate_postings", deduplicate_node)
     builder.add_node("evaluate_sufficiency", evaluate_sufficiency)
     builder.add_node("broaden_search", broaden_search)
-    builder.add_node("analyze_market", analyze_market)
+    builder.add_node("dispatch_batches", dispatch_batches)
+    builder.add_node("analyze_batch_worker", analyze_batch_worker)
+    builder.add_node("merge_batches", merge_batches)
     builder.add_node("generate_brief", generate_brief)
     builder.add_node("finalize_output", finalize_output)
 
@@ -763,7 +885,15 @@ def build_scout_graph(
         },
     )
     builder.add_edge("clarify_request", "plan_search")
-    builder.add_edge("plan_search", "fetch_jobs")
+    builder.add_conditional_edges(
+        "plan_search",
+        route_after_plan,
+        {
+            "approve_search_plan": "approve_search_plan",
+            "fetch_jobs": "fetch_jobs",
+        },
+    )
+    builder.add_edge("approve_search_plan", "fetch_jobs")
     builder.add_edge("fetch_jobs", "deduplicate_postings")
     builder.add_edge("deduplicate_postings", "evaluate_sufficiency")
     builder.add_conditional_edges(
@@ -771,13 +901,15 @@ def build_scout_graph(
         route_after_sufficiency,
         {
             "broaden_search": "broaden_search",
-            "analyze_market": "analyze_market",
+            "dispatch_batches": "dispatch_batches",
         },
     )
     builder.add_edge("broaden_search", "fetch_jobs")
-    builder.add_edge("analyze_market", "generate_brief")
+    builder.add_conditional_edges("dispatch_batches", fan_out_batches, ["analyze_batch_worker", "merge_batches"])
+    builder.add_edge("analyze_batch_worker", "merge_batches")
+    builder.add_edge("merge_batches", "generate_brief")
     builder.add_edge("generate_brief", "finalize_output")
     builder.add_edge("finalize_output", END)
 
-    return builder.compile(checkpointer=saver)
+    return builder.compile(checkpointer=saver, store=mem_store)
 

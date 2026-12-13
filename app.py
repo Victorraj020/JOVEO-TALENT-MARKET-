@@ -8,6 +8,7 @@ from pathlib import Path
 
 import streamlit as st
 from langgraph.checkpoint.memory import MemorySaver
+from langgraph.store.memory import InMemoryStore
 from langgraph.types import Command
 
 # Ensure src/ is importable when running `streamlit run app.py`
@@ -33,9 +34,15 @@ def get_shared_checkpointer() -> MemorySaver:
     return MemorySaver()
 
 
+@st.cache_resource
+def get_shared_store() -> InMemoryStore:
+    """Persist LangGraph InMemoryStore across runs for long-term user preferences."""
+    return InMemoryStore()
+
+
 def get_graph():
-    """Return compiled LangGraph StateGraph backed by the shared MemorySaver."""
-    return build_scout_graph(checkpointer=get_shared_checkpointer())
+    """Return compiled LangGraph StateGraph backed by shared MemorySaver and InMemoryStore."""
+    return build_scout_graph(checkpointer=get_shared_checkpointer(), store=get_shared_store())
 
 
 def init_session_state() -> None:
@@ -85,17 +92,19 @@ def main() -> None:
 
     st.title("Joveo Talent Market Scout Agent")
     st.caption(
-        "Evidence-backed talent market intelligence powered by LangGraph, LangChain Tool Calling, and Adzuna Jobs API"
+        "Evidence-backed talent market intelligence powered by LangGraph, LangChain tool calling, and public job APIs"
     )
 
     with st.sidebar:
         st.header("Configuration Status")
-        if settings.has_adzuna_credentials and settings.jobs_provider != "free_public":
-            st.success("Jobs API: Adzuna (Configured)")
-        elif settings.jobs_provider in ("auto", "free_public"):
-            st.info("Jobs API: Free Public (Remotive + Arbeitnow — no key or card needed)")
+        if settings.jobs_provider == "adzuna" and settings.has_adzuna_credentials:
+            st.success("Jobs API: Adzuna (configured)")
+        elif settings.jobs_provider == "adzuna":
+            st.error("Jobs API: Adzuna selected but `ADZUNA_APP_ID` / `ADZUNA_APP_KEY` are missing.")
+        elif settings.has_openwebninja_credentials:
+            st.success("Jobs API: OpenWeb Ninja JSearch (configured)")
         else:
-            st.error("Adzuna API: Missing `ADZUNA_APP_ID` / `ADZUNA_APP_KEY` in `.env`")
+            st.success("Jobs API: Public boards (no login) — Remotive, Jobicy, RemoteOK, Himalayas, Arbeitnow")
 
         if settings.has_llm_credentials:
             st.success(f"LLM Provider: `{settings.llm_provider}` configured")
@@ -125,6 +134,10 @@ def main() -> None:
         with col2:
             location = st.text_input("Location *", placeholder="e.g., Bangalore, Austin, TX, London")
             work_mode = st.selectbox("Work Mode", ["Any", "Remote", "Hybrid", "On-site"])
+            require_plan_approval = st.checkbox(
+                "Pause to approve/edit search plan before fetching (2nd HITL gate)",
+                value=True,
+            )
 
         submitted = st.form_submit_button("Analyse Market", type="primary", use_container_width=True)
 
@@ -147,6 +160,8 @@ def main() -> None:
             config = {"configurable": {"thread_id": st.session_state.thread_id}}
             initial_state = {
                 "thread_id": st.session_state.thread_id,
+                "user_id": "default-user",
+                "require_plan_approval": require_plan_approval,
                 "role": role.strip(),
                 "location": location.strip(),
                 "seniority": seniority,
@@ -156,15 +171,20 @@ def main() -> None:
             }
 
             with st.status("Running Talent Market Scout...", expanded=True) as status_box:
+                progress_bar = st.progress(15, text="Validating hiring request...")
                 try:
-                    st.write("Validating hiring request...")
+                    progress_bar.progress(35, text="Planning search & checking intake...")
                     result = graph.invoke(initial_state, config=config)
+                    progress_bar.progress(85, text="Processing market data...")
                     _handle_graph_result(graph, config, result)
                     if st.session_state.run_status == "clarification":
-                        status_box.update(label="Paused for clarification (HITL)", state="complete")
+                        progress_bar.progress(50, text="Paused for user input...")
+                        status_box.update(label="Paused for user input (HITL)", state="complete")
                     else:
+                        progress_bar.progress(100, text="Market brief ready!")
                         status_box.update(label="Analysis complete", state="complete")
                 except Exception as exc:
+                    progress_bar.empty()
                     st.session_state.run_status = "error"
                     st.session_state.error_message = str(exc)
                     status_box.update(label="Execution failed", state="error")
@@ -173,39 +193,88 @@ def main() -> None:
     if st.session_state.run_status == "error" and st.session_state.error_message:
         st.error(f"Agent execution failed: {st.session_state.error_message}")
 
-    # Clarification State (HITL Pause / Resume)
+    # Clarification / Plan Approval State (HITL Pause / Resume)
     if st.session_state.run_status == "clarification" and st.session_state.interrupt_payload:
         payload = st.session_state.interrupt_payload
-        questions = payload.get("questions", [])
-        reasons = payload.get("ambiguity_reasons", [])
+        intr_type = payload.get("type", "clarification_request")
 
-        st.warning("Clarification Required — Agent execution is paused on thread "
-                   f"`{st.session_state.thread_id}`.")
-        if reasons:
-            with st.expander("Why clarification was requested", expanded=True):
-                for r in reasons:
-                    st.write(f"- {r}")
+        if intr_type == "plan_approval":
+            plan = payload.get("search_plan") or {}
+            st.warning(
+                f"Search Plan Approval Required — Agent execution is paused on thread `{st.session_state.thread_id}`."
+            )
+            with st.form("plan_approval_form"):
+                edited_query = st.text_input("Primary Query", value=plan.get("primary_query", ""))
+                edited_location = st.text_input("Target Location", value=plan.get("location", ""))
+                edited_alts = st.text_input(
+                    "Alternative Titles (comma-separated, for Retry 1)",
+                    value=", ".join(plan.get("alternative_titles") or []),
+                )
+                approve_clicked = st.form_submit_button(
+                    "Approve & Fetch Jobs", type="primary", use_container_width=True
+                )
 
-        with st.form("clarification_form"):
-            answers: list[str] = []
-            for idx, q in enumerate(questions):
-                ans = st.text_input(f"Q{idx + 1}: {q}", key=f"clarify_q_{idx}")
-                answers.append(ans)
-            resume_clicked = st.form_submit_button("Resume Agent", type="primary", use_container_width=True)
+            if approve_clicked:
+                graph = get_graph()
+                config = {"configurable": {"thread_id": st.session_state.thread_id}}
+                with st.status("Resuming same thread and fetching jobs...", expanded=True) as status_box:
+                    progress_bar = st.progress(45, text="Fetching live job postings...")
+                    try:
+                        alts_list = [t.strip() for t in edited_alts.split(",") if t.strip()]
+                        result = graph.invoke(
+                            Command(
+                                resume={
+                                    "primary_query": edited_query.strip(),
+                                    "location": edited_location.strip(),
+                                    "alternative_titles": alts_list,
+                                }
+                            ),
+                            config=config,
+                        )
+                        progress_bar.progress(90, text="Analyzing demand, pay & skills...")
+                        _handle_graph_result(graph, config, result)
+                        progress_bar.progress(100, text="Market brief ready!")
+                        status_box.update(label="Analysis complete", state="complete")
+                        st.rerun()
+                    except Exception as exc:
+                        progress_bar.empty()
+                        st.session_state.run_status = "error"
+                        st.session_state.error_message = str(exc)
+                        status_box.update(label="Resume failed", state="error")
+        else:
+            questions = payload.get("questions", [])
+            reasons = payload.get("ambiguity_reasons", [])
 
-        if resume_clicked:
-            graph = get_graph()
-            config = {"configurable": {"thread_id": st.session_state.thread_id}}
-            with st.status("Resuming same thread and fetching market data...", expanded=True) as status_box:
-                try:
-                    result = graph.invoke(Command(resume={"answers": answers}), config=config)
-                    _handle_graph_result(graph, config, result)
-                    status_box.update(label="Analysis complete", state="complete")
-                    st.rerun()
-                except Exception as exc:
-                    st.session_state.run_status = "error"
-                    st.session_state.error_message = str(exc)
-                    status_box.update(label="Resume failed", state="error")
+            st.warning("Clarification Required — Agent execution is paused on thread "
+                       f"`{st.session_state.thread_id}`.")
+            if reasons:
+                with st.expander("Why clarification was requested", expanded=True):
+                    for r in reasons:
+                        st.write(f"- {r}")
+
+            with st.form("clarification_form"):
+                answers: list[str] = []
+                for idx, q in enumerate(questions):
+                    ans = st.text_input(f"Q{idx + 1}: {q}", key=f"clarify_q_{idx}")
+                    answers.append(ans)
+                resume_clicked = st.form_submit_button("Resume Agent", type="primary", use_container_width=True)
+
+            if resume_clicked:
+                graph = get_graph()
+                config = {"configurable": {"thread_id": st.session_state.thread_id}}
+                with st.status("Resuming same thread and continuing...", expanded=True) as status_box:
+                    try:
+                        result = graph.invoke(Command(resume={"answers": answers}), config=config)
+                        _handle_graph_result(graph, config, result)
+                        if st.session_state.run_status == "clarification":
+                            status_box.update(label="Paused for search plan approval", state="complete")
+                        else:
+                            status_box.update(label="Analysis complete", state="complete")
+                        st.rerun()
+                    except Exception as exc:
+                        st.session_state.run_status = "error"
+                        st.session_state.error_message = str(exc)
+                        status_box.update(label="Resume failed", state="error")
 
     # Completed State
     if st.session_state.run_status == "completed" and st.session_state.final_state:

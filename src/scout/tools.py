@@ -8,46 +8,57 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.tools import tool
 
 from scout.config import get_settings
-from scout.jobs_api import AdzunaAPIError, AdzunaClient, AdzunaConfigError, FreePublicJobsClient
+from scout.jobs_api import (
+    AdzunaAPIError,
+    AdzunaClient,
+    AdzunaConfigError,
+    OpenWebNinjaJSearchClient,
+    PublicJobsClient,
+)
 
 # Optional injectable client for unit tests without live HTTP
-_OVERRIDE_CLIENT: AdzunaClient | None = None
+_OVERRIDE_CLIENT: Any = None
 
 
-def set_jobs_client_override(client: AdzunaClient | None) -> None:
-    """Allow tests to inject a mock-backed AdzunaClient."""
+def set_jobs_client_override(client: Any | None) -> None:
+    """Allow tests to inject a mock-backed jobs client."""
     global _OVERRIDE_CLIENT
     _OVERRIDE_CLIENT = client
 
 
-@tool("search_adzuna_jobs")
-def search_adzuna_jobs(
+def _resolve_jobs_client() -> Any:
+    if _OVERRIDE_CLIENT is not None:
+        return _OVERRIDE_CLIENT
+    settings = get_settings()
+    provider = settings.jobs_provider
+    if provider == "adzuna":
+        return AdzunaClient()
+    if provider == "jsearch" or (provider == "auto" and settings.has_openwebninja_credentials):
+        return OpenWebNinjaJSearchClient()
+    if provider == "auto" and settings.has_adzuna_credentials:
+        return AdzunaClient()
+    return PublicJobsClient()
+
+
+@tool("search_job_postings")
+def search_job_postings(
     query: str,
     location: str = "",
     country_code: str = "us",
     max_results: int = 50,
 ) -> str:
-    """Search real job postings from the Adzuna Jobs API.
+    """Search real job postings from public no-login job boards (and Adzuna if configured).
 
     Args:
         query: Job role or title keywords (e.g., "Data Analyst").
         location: City, state, or region (e.g., "Bangalore", "Austin, TX").
-        country_code: 2-letter Adzuna country code (e.g., "in", "us", "gb").
+        country_code: 2-letter country hint (e.g., "in", "us", "gb").
         max_results: Maximum number of postings to retrieve (1-100).
 
     Returns:
         JSON string containing normalized job postings and any error/warning metadata.
     """
-    if _OVERRIDE_CLIENT is not None:
-        client: Any = _OVERRIDE_CLIENT
-    else:
-        settings = get_settings()
-        if settings.jobs_provider == "free_public" or (
-            settings.jobs_provider == "auto" and not settings.has_adzuna_credentials
-        ):
-            client = FreePublicJobsClient()
-        else:
-            client = AdzunaClient()
+    client = _resolve_jobs_client()
     try:
         postings = client.search_jobs(
             query=query,
@@ -60,6 +71,7 @@ def search_adzuna_jobs(
             "count": len(postings),
             "postings": [p.model_dump() for p in postings],
             "error": None,
+            "provider": getattr(postings[0], "source", None) if postings else type(client).__name__,
         }
         return json.dumps(payload)
     except (AdzunaConfigError, AdzunaAPIError) as exc:
@@ -73,7 +85,10 @@ def search_adzuna_jobs(
         )
 
 
-def bind_jobs_tool(llm: BaseChatModel) -> Any:
-    """Bind the Adzuna jobs search tool to a LangChain chat model."""
-    return llm.bind_tools([search_adzuna_jobs])
+# Assessment/tool-calling alias kept so older tests and prompts still resolve.
+search_adzuna_jobs = search_job_postings
 
+
+def bind_jobs_tool(llm: BaseChatModel) -> Any:
+    """Bind the jobs search tool to a LangChain chat model."""
+    return llm.bind_tools([search_job_postings])

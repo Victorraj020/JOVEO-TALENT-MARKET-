@@ -6,8 +6,8 @@ import json
 import httpx
 import pytest
 
-from scout.jobs_api import AdzunaAPIError, AdzunaClient, AdzunaConfigError, FreePublicJobsClient
-from scout.tools import search_adzuna_jobs, set_jobs_client_override
+from scout.jobs_api import AdzunaAPIError, AdzunaClient, AdzunaConfigError, PublicJobsClient
+from scout.tools import search_job_postings, set_jobs_client_override
 
 
 def test_missing_adzuna_credentials_raises_config_error(monkeypatch):
@@ -72,7 +72,7 @@ def test_langchain_tool_wraps_client_cleanly():
     client = AdzunaClient(app_id="id", app_key="key", http_client=mock_http)
     set_jobs_client_override(client)
 
-    raw_json = search_adzuna_jobs.invoke(
+    raw_json = search_job_postings.invoke(
         {"query": "Data Analyst", "location": "Bangalore", "country_code": "in", "max_results": 10}
     )
     parsed = json.loads(raw_json)
@@ -81,9 +81,10 @@ def test_langchain_tool_wraps_client_cleanly():
     assert parsed["postings"][0]["employer"] == "Acme"
 
 
-def test_free_public_jobs_client_normalizes_remotive_and_arbeitnow():
+def test_public_jobs_client_normalizes_remotive_and_jobicy_salary():
     def handler(request: httpx.Request) -> httpx.Response:
-        if "remotive.com" in str(request.url):
+        host = str(request.url)
+        if "remotive.com" in host:
             return httpx.Response(
                 200,
                 json={
@@ -100,13 +101,43 @@ def test_free_public_jobs_client_normalizes_remotive_and_arbeitnow():
                     ]
                 },
             )
+        if "jobicy.com" in host:
+            return httpx.Response(
+                200,
+                json={
+                    "jobs": [
+                        {
+                            "id": 99,
+                            "jobTitle": "Senior Data Analyst",
+                            "companyName": "JobicyCo",
+                            "jobGeo": "USA",
+                            "jobDescription": "<p>SQL and Tableau</p>",
+                            "pubDate": "2026-12-10T00:00:00",
+                            "url": "https://jobicy.com/jobs/99",
+                            "salaryMin": 90000,
+                            "salaryMax": 120000,
+                            "salaryCurrency": "USD",
+                            "salaryPeriod": "yearly",
+                        }
+                    ]
+                },
+            )
+        if "remoteok.com" in host:
+            return httpx.Response(200, json=[{"legal": "meta"}])
+        if "himalayas.app" in host:
+            return httpx.Response(200, json={"jobs": [], "nextCursor": None})
         return httpx.Response(200, json={"data": []})
 
     mock_http = httpx.Client(transport=httpx.MockTransport(handler))
-    client = FreePublicJobsClient(http_client=mock_http)
+    client = PublicJobsClient(http_client=mock_http)
     postings = client.search_jobs("Data Analyst", "Remote", max_results=10)
-    assert len(postings) == 1
-    assert postings[0].source == "remotive"
-    assert postings[0].employer == "RemoteCo"
-    assert postings[0].description == "Python and SQL"
+    sources = {p.source for p in postings}
+    assert "remotive" in sources
+    assert "jobicy" in sources
+    remotive = next(p for p in postings if p.source == "remotive")
+    assert remotive.employer == "RemoteCo"
+    assert remotive.description == "Python and SQL"
+    jobicy = next(p for p in postings if p.source == "jobicy")
+    assert jobicy.salary_min == 90000
+    assert jobicy.salary_currency == "USD"
 

@@ -1,4 +1,4 @@
-"""Adzuna Jobs API client with error handling, pagination, and normalization."""
+"""Jobs API clients: optional Adzuna plus no-login public job boards."""
 
 from __future__ import annotations
 
@@ -282,17 +282,116 @@ class AdzunaClient:
 
 
 _TAG_RE = re.compile(r"<[^>]+>")
+PUBLIC_USER_AGENT = "JoveoTalentScout/1.0 (internship-assessment; no-auth public boards)"
 
 
 def _strip_html(text: str) -> str:
     return re.sub(r"\s+", " ", _TAG_RE.sub(" ", html.unescape(text or ""))).strip()
 
 
-class FreePublicJobsClient:
-    """Zero-key public jobs client using Remotive & Arbeitnow (no credit card or API key required)."""
+def _to_float(v: Any) -> float | None:
+    if v is None or v == "":
+        return None
+    try:
+        f = float(str(v).replace(",", ""))
+        return f if math.isfinite(f) and f > 0 else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _period_from_label(label: str | None) -> SalaryPeriod | None:
+    if not label:
+        return None
+    low = str(label).lower()
+    if "hour" in low:
+        return "hourly"
+    if "month" in low:
+        return "monthly"
+    if "year" in low or "annual" in low:
+        return "annual"
+    return None
+
+
+def _attach_salary(
+    posting: JobPosting,
+    salary_min: Any = None,
+    salary_max: Any = None,
+    currency: str | None = None,
+    period_label: str | None = None,
+) -> JobPosting:
+    """Fill salary fields from structured API values or conservative text extraction."""
+    smin = _to_float(salary_min)
+    smax = _to_float(salary_max)
+    if smin is None and smax is None:
+        smin, smax, currency, inferred_period = _extract_salary_from_text(posting.description)
+        if inferred_period != "unknown":
+            posting.salary_period = inferred_period
+    else:
+        posting.salary_period = _period_from_label(period_label) or _infer_salary_period(
+            smin, smax, posting.title, posting.description
+        )
+    posting.salary_min = smin
+    posting.salary_max = smax
+    if smin or smax:
+        posting.salary_currency = (currency or posting.salary_currency or "USD").upper()
+        if posting.salary_currency.startswith("$"):
+            posting.salary_currency = "USD"
+    return posting
+
+
+_SALARY_RANGE_RE = re.compile(
+    r"(?P<cur>USD|INR|GBP|EUR|CAD|AUD|SGD|\$|₹|£|€)\s*(?P<min>\d[\d,]*(?:\.\d+)?)\s*(?:k)?\s*(?:-|to|–|—)\s*"
+    r"(?:USD|INR|GBP|EUR|CAD|AUD|SGD|\$|₹|£|€)?\s*(?P<max>\d[\d,]*(?:\.\d+)?)\s*(?P<k>k)?",
+    re.IGNORECASE,
+)
+_LPA_RE = re.compile(
+    r"(?P<min>\d+(?:\.\d+)?)\s*(?:-|to|–)?\s*(?P<max>\d+(?:\.\d+)?)?\s*(?:lpa|lakhs?\s+per\s+annum)",
+    re.IGNORECASE,
+)
+
+
+def _extract_salary_from_text(text: str) -> tuple[float | None, float | None, str | None, SalaryPeriod]:
+    """Parse a salary range from description text. Returns unknowns rather than guessing."""
+    if not text:
+        return None, None, None, "unknown"
+    sample = text[:4000]
+    m = _SALARY_RANGE_RE.search(sample)
+    if m:
+        cur_raw = m.group("cur").upper()
+        cur_map = {"$": "USD", "₹": "INR", "£": "GBP", "€": "EUR"}
+        currency = cur_map.get(m.group("cur"), cur_raw)
+        smin = _to_float(m.group("min"))
+        smax = _to_float(m.group("max"))
+        if m.group("k") and smin is not None:
+            smin *= 1000
+        if m.group("k") and smax is not None:
+            smax *= 1000
+        period = "hourly" if (smin is not None and smin < 300) else "annual"
+        return smin, smax, currency, period
+    m = _LPA_RE.search(sample)
+    if m:
+        smin = _to_float(m.group("min"))
+        smax = _to_float(m.group("max")) if m.group("max") else smin
+        if smin is not None:
+            smin *= 100000
+        if smax is not None:
+            smax *= 100000
+        return smin, smax, "INR", "annual"
+    return None, None, None, "unknown"
+
+
+class PublicJobsClient:
+    """No-login aggregator over Remotive, Jobicy, RemoteOK, Himalayas, and Arbeitnow.
+
+    These boards are public JSON APIs (no app id, no OAuth). Coverage is strongest
+    for remote/global listings; local classified boards like Adzuna still require keys.
+    """
 
     REMOTIVE_URL = "https://remotive.com/api/remote-jobs"
     ARBEITNOW_URL = "https://www.arbeitnow.com/api/job-board-api"
+    JOBICY_URL = "https://jobicy.com/api/v2/remote-jobs"
+    REMOTEOK_URL = "https://remoteok.com/api"
+    HIMALAYAS_URL = "https://himalayas.app/jobs/api"
 
     def __init__(self, timeout_seconds: float = 15.0, http_client: httpx.Client | None = None) -> None:
         self.timeout_seconds = timeout_seconds
@@ -305,98 +404,36 @@ class FreePublicJobsClient:
         country: str | None = None,
         max_results: int = 50,
     ) -> list[JobPosting]:
-        """Fetch live job postings from Remotive and Arbeitnow without requiring API keys."""
+        """Fetch live job postings from public boards without API keys."""
+        from scout.analysis import is_posting_relevant
+
         postings: list[JobPosting] = []
+        seen: set[str] = set()
         owns_client = self._http_client is None
-        client = self._http_client or httpx.Client()
-        query_terms = [t.lower() for t in query.split() if len(t) > 1]
-        loc_lower = location.strip().lower()
+        headers = {"User-Agent": PUBLIC_USER_AGENT, "Accept": "application/json"}
+        client = self._http_client or httpx.Client(headers=headers)
         provider_errors: list[str] = []
         succeeded_providers = 0
 
-        try:
-            # 1. Remotive search
-            try:
-                resp = client.get(
-                    self.REMOTIVE_URL,
-                    params={"search": query, "limit": min(max_results, 50)},
-                    timeout=self.timeout_seconds,
-                )
-                if resp.status_code == 200:
-                    succeeded_providers += 1
-                    data = resp.json()
-                    jobs = data.get("jobs", [])
-                    # If exact multi-word query yields 0, retry with the last keyword (e.g. "Junior software" -> "software")
-                    if not jobs and len(query_terms) > 1:
-                        resp2 = client.get(
-                            self.REMOTIVE_URL,
-                            params={"search": query_terms[-1], "limit": min(max_results, 50)},
-                            timeout=self.timeout_seconds,
-                        )
-                        if resp2.status_code == 200:
-                            jobs = resp2.json().get("jobs", [])
-                    for item in jobs:
-                        if not isinstance(item, dict):
-                            continue
-                        loc_str = str(item.get("candidate_required_location") or "Remote").strip()
-                        postings.append(
-                            JobPosting(
-                                posting_id=f"remotive-{item.get('id', '')}",
-                                source="remotive",
-                                title=str(item.get("title") or "Untitled Role").strip(),
-                                employer=str(item.get("company_name") or "Undisclosed Employer").strip(),
-                                location=loc_str,
-                                description=_strip_html(str(item.get("description") or "")),
-                                posted_date=str(item.get("publication_date") or "").strip() or None,
-                                url=str(item.get("url") or "").strip() or None,
-                            )
-                        )
-                        if len(postings) >= max_results:
-                            break
-                else:
-                    provider_errors.append(f"Remotive HTTP {resp.status_code}")
-            except Exception as exc:
-                provider_errors.append(f"Remotive: {exc}")
-                logger.warning("Remotive fetch warning", extra={"extra_fields": {"error": str(exc)}})
+        def _add(p: JobPosting) -> None:
+            key = f"{p.source}|{p.posting_id}|{p.title.lower()}|{p.employer.lower()}"
+            if key in seen:
+                return
+            if not is_posting_relevant(p, query, location, relax_location=True):
+                return
+            seen.add(key)
+            postings.append(p)
 
-            # 2. Arbeitnow search if more results needed
+        try:
+            succeeded_providers += self._fetch_remotive(client, query, max_results, _add, provider_errors)
             if len(postings) < max_results:
-                try:
-                    resp = client.get(self.ARBEITNOW_URL, timeout=self.timeout_seconds)
-                    if resp.status_code == 200:
-                        succeeded_providers += 1
-                        data = resp.json()
-                        for item in data.get("data", []):
-                            if not isinstance(item, dict):
-                                continue
-                            title = str(item.get("title") or "").strip()
-                            desc = _strip_html(str(item.get("description") or ""))
-                            item_loc = str(item.get("location") or "").strip()
-                            haystack = f"{title} {desc}".lower()
-                            if query_terms and not any(t in haystack for t in query_terms):
-                                continue
-                            if loc_lower and loc_lower not in {"any", "remote", "anywhere"}:
-                                if loc_lower not in item_loc.lower() and not item.get("remote"):
-                                    continue
-                            postings.append(
-                                JobPosting(
-                                    posting_id=f"arbeitnow-{item.get('slug', '')}",
-                                    source="arbeitnow",
-                                    title=title or "Untitled Role",
-                                    employer=str(item.get("company_name") or "Undisclosed Employer").strip(),
-                                    location=item_loc or ("Remote" if item.get("remote") else ""),
-                                    description=desc,
-                                    posted_date=str(item.get("created_at") or "").strip() or None,
-                                    url=str(item.get("url") or "").strip() or None,
-                                )
-                            )
-                            if len(postings) >= max_results:
-                                break
-                    else:
-                        provider_errors.append(f"Arbeitnow HTTP {resp.status_code}")
-                except Exception as exc:
-                    provider_errors.append(f"Arbeitnow: {exc}")
-                    logger.warning("Arbeitnow fetch warning", extra={"extra_fields": {"error": str(exc)}})
+                succeeded_providers += self._fetch_jobicy(client, query, max_results, _add, provider_errors)
+            if len(postings) < max_results:
+                succeeded_providers += self._fetch_remoteok(client, query, max_results, _add, provider_errors)
+            if len(postings) < max_results:
+                succeeded_providers += self._fetch_himalayas(client, query, max_results, _add, provider_errors)
+            if len(postings) < max_results:
+                succeeded_providers += self._fetch_arbeitnow(client, query, location, max_results, _add, provider_errors)
         finally:
             if owns_client:
                 client.close()
@@ -407,6 +444,306 @@ class FreePublicJobsClient:
                 "Ensure the app is running with outbound internet access."
             )
 
+        # Prefer stricter location matches first, then fill with remote/global hits.
+        strict = [p for p in postings if is_posting_relevant(p, query, location, relax_location=False)]
+        if strict:
+            return strict[:max_results]
         return postings[:max_results]
 
+    def _ok(self, resp: httpx.Response, name: str, errors: list[str]) -> bool:
+        if resp.status_code == 200:
+            return True
+        errors.append(f"{name} HTTP {resp.status_code}")
+        return False
 
+    def _fetch_remotive(self, client: httpx.Client, query: str, max_results: int, add, errors: list[str]) -> int:
+        try:
+            resp = client.get(
+                self.REMOTIVE_URL,
+                params={"search": query, "limit": min(max_results, 50)},
+                timeout=self.timeout_seconds,
+            )
+            if not self._ok(resp, "Remotive", errors):
+                return 0
+            for item in resp.json().get("jobs", []):
+                if not isinstance(item, dict):
+                    continue
+                posting = JobPosting(
+                    posting_id=f"remotive-{item.get('id', '')}",
+                    source="remotive",
+                    title=str(item.get("title") or "Untitled Role").strip(),
+                    employer=str(item.get("company_name") or "Undisclosed Employer").strip() or "Undisclosed Employer",
+                    location=str(item.get("candidate_required_location") or "Remote").strip(),
+                    description=_strip_html(str(item.get("description") or "")),
+                    posted_date=str(item.get("publication_date") or "").strip() or None,
+                    url=str(item.get("url") or "").strip() or None,
+                )
+                add(_attach_salary(posting, item.get("salary"), None, None, None))
+            return 1
+        except Exception as exc:
+            errors.append(f"Remotive: {exc}")
+            logger.warning("Remotive fetch warning", extra={"extra_fields": {"error": str(exc)}})
+            return 0
+
+    def _fetch_jobicy(self, client: httpx.Client, query: str, max_results: int, add, errors: list[str]) -> int:
+        try:
+            tag = query.strip().replace(" ", "-")
+            resp = client.get(
+                self.JOBICY_URL,
+                params={"count": min(max_results, 50), "tag": tag},
+                timeout=self.timeout_seconds,
+            )
+            if not self._ok(resp, "Jobicy", errors):
+                return 0
+            for item in resp.json().get("jobs", []):
+                if not isinstance(item, dict):
+                    continue
+                posting = JobPosting(
+                    posting_id=f"jobicy-{item.get('id', '')}",
+                    source="jobicy",
+                    title=str(item.get("jobTitle") or "Untitled Role").strip(),
+                    employer=str(item.get("companyName") or "Undisclosed Employer").strip() or "Undisclosed Employer",
+                    location=str(item.get("jobGeo") or "Remote").strip(),
+                    description=_strip_html(str(item.get("jobDescription") or item.get("jobExcerpt") or "")),
+                    posted_date=str(item.get("pubDate") or "").strip() or None,
+                    url=str(item.get("url") or "").strip() or None,
+                )
+                add(
+                    _attach_salary(
+                        posting,
+                        item.get("salaryMin"),
+                        item.get("salaryMax"),
+                        item.get("salaryCurrency"),
+                        item.get("salaryPeriod"),
+                    )
+                )
+            return 1
+        except Exception as exc:
+            errors.append(f"Jobicy: {exc}")
+            logger.warning("Jobicy fetch warning", extra={"extra_fields": {"error": str(exc)}})
+            return 0
+
+    def _fetch_remoteok(self, client: httpx.Client, query: str, max_results: int, add, errors: list[str]) -> int:
+        try:
+            resp = client.get(self.REMOTEOK_URL, timeout=self.timeout_seconds)
+            if not self._ok(resp, "RemoteOK", errors):
+                return 0
+            payload = resp.json()
+            if not isinstance(payload, list):
+                errors.append("RemoteOK: unexpected JSON shape")
+                return 0
+            for item in payload:
+                if not isinstance(item, dict) or not item.get("position"):
+                    continue
+                loc = item.get("location")
+                if isinstance(loc, list):
+                    loc = ", ".join(str(x) for x in loc)
+                posting = JobPosting(
+                    posting_id=f"remoteok-{item.get('id', '')}",
+                    source="remoteok",
+                    title=str(item.get("position") or "Untitled Role").strip(),
+                    employer=str(item.get("company") or "Undisclosed Employer").strip() or "Undisclosed Employer",
+                    location=str(loc or "Remote").strip(),
+                    description=_strip_html(str(item.get("description") or "")),
+                    posted_date=str(item.get("date") or "").strip() or None,
+                    url=str(item.get("url") or item.get("apply_url") or "").strip() or None,
+                )
+                add(
+                    _attach_salary(
+                        posting,
+                        item.get("salary_min"),
+                        item.get("salary_max"),
+                        "USD",
+                        "annual",
+                    )
+                )
+            return 1
+        except Exception as exc:
+            errors.append(f"RemoteOK: {exc}")
+            logger.warning("RemoteOK fetch warning", extra={"extra_fields": {"error": str(exc)}})
+            return 0
+
+    def _fetch_himalayas(self, client: httpx.Client, query: str, max_results: int, add, errors: list[str]) -> int:
+        try:
+            cursor = None
+            pages = 0
+            while pages < 3:
+                params: dict[str, Any] = {"limit": 20}
+                if cursor:
+                    params["cursor"] = cursor
+                resp = client.get(self.HIMALAYAS_URL, params=params, timeout=self.timeout_seconds)
+                if not self._ok(resp, "Himalayas", errors):
+                    return 1 if pages else 0
+                data = resp.json()
+                for item in data.get("jobs", []):
+                    if not isinstance(item, dict):
+                        continue
+                    restrictions = item.get("locationRestrictions") or []
+                    loc = ", ".join(str(x) for x in restrictions) if isinstance(restrictions, list) else str(restrictions)
+                    posting = JobPosting(
+                        posting_id=f"himalayas-{item.get('guid') or item.get('slug') or item.get('title')}",
+                        source="himalayas",
+                        title=str(item.get("title") or "Untitled Role").strip(),
+                        employer=str(item.get("companyName") or "Undisclosed Employer").strip() or "Undisclosed Employer",
+                        location=loc or "Remote",
+                        description=_strip_html(str(item.get("description") or item.get("excerpt") or "")),
+                        posted_date=str(item.get("pubDate") or "").strip() or None,
+                        url=str(item.get("applicationLink") or "").strip() or None,
+                    )
+                    add(
+                        _attach_salary(
+                            posting,
+                            item.get("minSalary"),
+                            item.get("maxSalary"),
+                            item.get("currency"),
+                            item.get("salaryPeriod"),
+                        )
+                    )
+                cursor = data.get("nextCursor")
+                pages += 1
+                if not cursor:
+                    break
+            return 1
+        except Exception as exc:
+            errors.append(f"Himalayas: {exc}")
+            logger.warning("Himalayas fetch warning", extra={"extra_fields": {"error": str(exc)}})
+            return 0
+
+    def _fetch_arbeitnow(self, client: httpx.Client, query: str, location: str, max_results: int, add, errors: list[str]) -> int:
+        try:
+            resp = client.get(self.ARBEITNOW_URL, timeout=self.timeout_seconds)
+            if not self._ok(resp, "Arbeitnow", errors):
+                return 0
+            for item in resp.json().get("data", []):
+                if not isinstance(item, dict):
+                    continue
+                item_loc = str(item.get("location") or "").strip()
+                posting = JobPosting(
+                    posting_id=f"arbeitnow-{item.get('slug', '')}",
+                    source="arbeitnow",
+                    title=str(item.get("title") or "Untitled Role").strip(),
+                    employer=str(item.get("company_name") or "Undisclosed Employer").strip() or "Undisclosed Employer",
+                    location=item_loc or ("Remote" if item.get("remote") else ""),
+                    description=_strip_html(str(item.get("description") or "")),
+                    posted_date=str(item.get("created_at") or "").strip() or None,
+                    url=str(item.get("url") or "").strip() or None,
+                )
+                add(_attach_salary(posting))
+            return 1
+        except Exception as exc:
+            errors.append(f"Arbeitnow: {exc}")
+            logger.warning("Arbeitnow fetch warning", extra={"extra_fields": {"error": str(exc)}})
+            return 0
+
+
+# Backwards-compatible name used by older tests and docs.
+FreePublicJobsClient = PublicJobsClient
+
+
+
+
+class OpenWebNinjaJSearchClient:
+    """Jobs client using OpenWeb Ninja JSearch API (x-api-key)."""
+
+    SEARCH_URL = "https://api.openwebninja.com/jsearch/search"
+
+    def __init__(
+        self,
+        api_key: str | None = None,
+        timeout_seconds: float = 20.0,
+        http_client: httpx.Client | None = None,
+    ) -> None:
+        settings: Settings = get_settings()
+        self.api_key = (api_key if api_key is not None else settings.openwebninja_api_key).strip()
+        self.timeout_seconds = timeout_seconds
+        self._http_client = http_client
+
+    def search_jobs(
+        self,
+        query: str,
+        location: str = "",
+        country: str | None = None,
+        max_results: int = 50,
+    ) -> list[JobPosting]:
+        """Search live job postings via OpenWeb Ninja JSearch."""
+        if not self.api_key:
+            raise AdzunaConfigError("OPENWEBNINJA_API_KEY is missing.")
+
+        full_query = (
+            f"{query} in {location}".strip()
+            if location and location.lower() not in {"any", "anywhere"}
+            else query
+        )
+        params: dict[str, Any] = {
+            "query": full_query,
+            "page": "1",
+            "num_pages": "1",
+        }
+        if country:
+            params["country"] = country.lower()
+
+        owns_client = self._http_client is None
+        client = self._http_client or httpx.Client()
+        try:
+            resp = client.get(
+                self.SEARCH_URL,
+                params=params,
+                headers={"x-api-key": self.api_key},
+                timeout=self.timeout_seconds,
+            )
+            if resp.status_code in (401, 403):
+                raise AdzunaConfigError(f"OpenWeb Ninja authentication failed (HTTP {resp.status_code}).")
+            if resp.status_code == 429:
+                raise AdzunaAPIError("OpenWeb Ninja rate limit exceeded (HTTP 429).")
+            if resp.status_code >= 400:
+                raise AdzunaAPIError(f"OpenWeb Ninja error (HTTP {resp.status_code}): {resp.text[:200]}")
+
+            payload = resp.json()
+            items = payload.get("data") or []
+            postings: list[JobPosting] = []
+            for item in items[:max_results]:
+                if not isinstance(item, dict):
+                    continue
+                city = str(item.get("job_city") or "").strip()
+                state = str(item.get("job_state") or "").strip()
+                ctry = str(item.get("job_country") or "").strip()
+                loc_str = ", ".join(p for p in (city, state, ctry) if p) or (
+                    "Remote" if item.get("job_is_remote") else ""
+                )
+
+                sal_min = item.get("job_min_salary")
+                sal_max = item.get("job_max_salary")
+                sal_cur = item.get("job_salary_currency")
+                raw_period = str(item.get("job_salary_period") or "").lower()
+                period: SalaryPeriod = "unknown"
+                if "hour" in raw_period:
+                    period = "hourly"
+                elif "month" in raw_period:
+                    period = "monthly"
+                elif "year" in raw_period or sal_min or sal_max:
+                    period = "annual"
+
+                postings.append(
+                    JobPosting(
+                        posting_id=str(item.get("job_id") or f"jsearch-{len(postings)}"),
+                        source="openwebninja_jsearch",
+                        title=str(item.get("job_title") or "Untitled Role").strip(),
+                        employer=str(item.get("employer_name") or "Undisclosed Employer").strip(),
+                        location=loc_str,
+                        description=str(item.get("job_description") or "").strip(),
+                        posted_date=str(item.get("job_posted_at_datetime_utc") or "").strip() or None,
+                        url=str(item.get("job_apply_link") or "").strip() or None,
+                        salary_min=float(sal_min) if sal_min is not None else None,
+                        salary_max=float(sal_max) if sal_max is not None else None,
+                        salary_currency=str(sal_cur).upper() if sal_cur else None,
+                        salary_period=period,
+                    )
+                )
+            return postings
+        except httpx.TimeoutException as exc:
+            raise AdzunaAPIError("OpenWeb Ninja JSearch request timed out.") from exc
+        except httpx.HTTPError as exc:
+            raise AdzunaAPIError(f"OpenWeb Ninja HTTP error: {exc}") from exc
+        finally:
+            if owns_client:
+                client.close()

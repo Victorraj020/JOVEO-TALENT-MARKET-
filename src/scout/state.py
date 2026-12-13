@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, TypedDict
+import operator
+from typing import Annotated, Any, TypedDict
 
 
 class ScoutState(TypedDict, total=False):
@@ -10,6 +11,8 @@ class ScoutState(TypedDict, total=False):
 
     # Execution & thread metadata
     thread_id: str
+    user_id: str
+    require_plan_approval: bool
     status: str
     data_mode: str  # "live_api" | "mock_demo" | "mixed"
 
@@ -37,6 +40,7 @@ class ScoutState(TypedDict, total=False):
     raw_postings: list[dict[str, Any]]
     deduplicated_postings: list[dict[str, Any]]
     analysis_batches: list[list[dict[str, Any]]]
+    batch_results: Annotated[list[dict[str, Any]], operator.add]
     batches_processed: int
 
     # Grounded quantitative analysis

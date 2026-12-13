@@ -17,6 +17,8 @@ services:
         value: gemini-2.5-flash
       - key: ADZUNA_DEFAULT_COUNTRY
         value: in
+      - key: OPENWEBNINJA_API_KEY
+        sync: false
       - key: ADZUNA_APP_ID
         sync: false
       - key: ADZUNA_APP_KEY

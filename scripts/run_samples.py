@@ -113,9 +113,14 @@ def _save_run_outputs(out_dir: Path, input_data: dict, result: dict, clarificati
     ]
     if rn["data_mode"] == "mock_demo":
         notes_lines.append(
-            "> **Note:** Generated in `mock_demo` mode using offline fixtures because live Adzuna API "
-            "credentials were not configured in this environment. Run `python scripts/run_samples.py --mode live` "
-            "with `.env` credentials to capture live Adzuna market data."
+            "> **Note:** Generated in `mock_demo` mode using offline fixtures. "
+            "Run `python scripts/run_samples.py --mode live` to capture live public-board data (no API keys required)."
+        )
+        notes_lines.append("")
+    else:
+        notes_lines.append(
+            "> **Note:** Generated from live no-login public job APIs (Remotive, Jobicy, RemoteOK, Himalayas, Arbeitnow). "
+            "These boards are predominantly remote/global; they are not a substitute for a local classifieds feed."
         )
         notes_lines.append("")
     if rn["clarification_qa"]:
@@ -142,8 +147,9 @@ def main() -> None:
     parser.add_argument("--mode", choices=["auto", "live", "offline"], default="auto")
     args = parser.parse_args()
 
-    settings = get_settings()
-    use_live = args.mode == "live" or (args.mode == "auto" and settings.has_adzuna_credentials)
+    get_settings()
+    # Public boards need no keys. `--mode offline` keeps the labeled mock fixtures.
+    use_live = args.mode != "offline"
     data_mode = "live_api" if use_live else "mock_demo"
 
     samples_dir = ROOT / "samples"

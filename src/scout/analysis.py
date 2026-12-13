@@ -62,7 +62,7 @@ SKILL_PATTERNS: dict[str, list[str]] = {
     "React": [r"\breact(?:\.js|js)?\b"],
     "Node.js": [r"\bnode(?:\.js|js)\b"],
     "Java": [r"\bjava\b"],
-    "Go": [r"\bgolang\b", r"\bgo\b"],
+    "Go": [r"\bgolang\b", r"\bgo lang\b"],
     "C++": [r"\bc\+\+\b"],
     "Looker": [r"\blooker\b"],
     "Statistics": [r"\bstatistics\b", r"\bstatistical\b", r"\ba/b testing\b"],
@@ -92,6 +92,82 @@ def compute_confidence(evidence_count: int, is_compensation: bool = False) -> Co
     if evidence_count >= CONFIDENCE_THRESHOLDS["medium_min_evidence"]:
         return "Medium"
     return "Low"
+
+
+STOPWORDS = {
+    "a", "an", "the", "of", "for", "in", "and", "or", "to", "with", "at", "on",
+    "job", "role", "any", "remote", "hybrid", "site",
+}
+GENERIC_ROLE_TOKENS = {
+    "engineer", "developer", "manager", "analyst", "consultant", "specialist",
+    "associate", "lead", "director", "intern", "architect", "senior", "junior",
+    "mid", "principal", "staff",
+}
+LOCATION_ALIASES: dict[str, list[str]] = {
+    "bangalore": ["bangalore", "bengaluru", "karnataka", "india"],
+    "bengaluru": ["bangalore", "bengaluru", "karnataka", "india"],
+    "texas": ["texas", "tx", "austin", "dallas", "houston", "united states", "usa", "us"],
+    "austin": ["austin", "texas", "tx", "united states", "usa"],
+    "dallas": ["dallas", "texas", "tx", "united states", "usa"],
+    "india": ["india", "bangalore", "bengaluru", "hyderabad", "mumbai", "delhi", "pune", "chennai"],
+    "usa": ["usa", "us", "united states", "america"],
+    "united states": ["usa", "us", "united states"],
+    "london": ["london", "united kingdom", "uk", "england"],
+    "uk": ["uk", "united kingdom", "london", "england"],
+}
+
+
+def significant_query_tokens(query: str) -> tuple[list[str], list[str]]:
+    """Split a search query into all tokens and distinctive (non-generic) tokens."""
+    tokens = [t for t in re.findall(r"[a-z0-9+#]+", query.lower()) if t not in STOPWORDS and len(t) > 1]
+    distinctive = [t for t in tokens if t not in GENERIC_ROLE_TOKENS]
+    return tokens, distinctive
+
+
+def is_posting_relevant(posting: JobPosting, query: str, location: str = "", relax_location: bool = False) -> bool:
+    """Return True when a posting reasonably matches the hiring query.
+
+    Public remote boards mix many occupations; this keeps analysis from treating
+    unrelated titles as evidence for the requested role.
+    """
+    tokens, distinctive = significant_query_tokens(query)
+    if not tokens:
+        return True
+    title = posting.title.lower()
+    blob = f"{posting.title}\n{posting.description}".lower()
+    if distinctive:
+        title_hits = sum(1 for t in distinctive if t in title)
+        blob_hits = sum(1 for t in distinctive if t in blob)
+        if title_hits < 1 and blob_hits < max(1, (len(distinctive) + 1) // 2):
+            return False
+    elif not any(t in title for t in tokens):
+        return False
+
+    loc = (location or "").strip().lower()
+    if not loc or loc in {"any", "anywhere", "global", "remote", "worldwide"}:
+        return True
+    if relax_location:
+        return True
+    posting_loc = (posting.location or "").lower()
+    if any(tag in posting_loc for tag in ("remote", "worldwide", "anywhere", "global")):
+        return True
+    aliases = [loc]
+    for key, vals in LOCATION_ALIASES.items():
+        if key in loc or loc in vals:
+            aliases.extend(vals)
+            break
+    hay = f"{posting_loc} {blob}"
+    return any(alias in hay for alias in aliases)
+
+
+def filter_relevant_postings(
+    postings: list[JobPosting],
+    query: str,
+    location: str = "",
+    relax_location: bool = False,
+) -> list[JobPosting]:
+    """Keep postings that match the current search query and location policy."""
+    return [p for p in postings if is_posting_relevant(p, query, location, relax_location=relax_location)]
 
 
 def make_dedup_key(posting: JobPosting) -> str:

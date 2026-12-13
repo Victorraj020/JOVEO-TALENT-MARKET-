@@ -63,7 +63,7 @@ class JobPosting(BaseModel):
     """Normalized job posting from Adzuna or test fixtures."""
 
     posting_id: str
-    source: str = "adzuna"
+    source: str = "public"
     title: str
     employer: str = "Undisclosed Employer"
     location: str = ""
@@ -160,6 +160,7 @@ class RunNotes(BaseModel):
     run_date: str
     thread_id: str
     original_request: HiringRequest
+    analyzed_request: HiringRequest | None = None
     clarification_qa: list[ClarificationQA] = Field(default_factory=list)
     searches_performed: list[SearchQueryStep] = Field(default_factory=list)
     broadening_retries: int = 0

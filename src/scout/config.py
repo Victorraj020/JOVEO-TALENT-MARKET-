@@ -65,6 +65,7 @@ class Settings:
     adzuna_app_id: str
     adzuna_app_key: str
     adzuna_default_country: str
+    openwebninja_api_key: str
     jobs_provider: str
     llm_provider: str
     google_api_key: str
@@ -88,6 +89,10 @@ class Settings:
         )
 
     @property
+    def has_openwebninja_credentials(self) -> bool:
+        return bool(self.openwebninja_api_key and "your_" not in self.openwebninja_api_key.lower())
+
+    @property
     def has_llm_credentials(self) -> bool:
         if self.llm_provider == "gemini":
             return bool(self.google_api_key and "your_google" not in self.google_api_key.lower())
@@ -103,6 +108,7 @@ def get_settings() -> Settings:
         adzuna_app_id=os.getenv("ADZUNA_APP_ID", "").strip(),
         adzuna_app_key=os.getenv("ADZUNA_APP_KEY", "").strip(),
         adzuna_default_country=os.getenv("ADZUNA_DEFAULT_COUNTRY", "us").strip().lower(),
+        openwebninja_api_key=os.getenv("OPENWEBNINJA_API_KEY", "").strip(),
         jobs_provider=os.getenv("JOBS_PROVIDER", "auto").strip().lower(),
         llm_provider=os.getenv("LLM_PROVIDER", "gemini").strip().lower(),
         google_api_key=os.getenv("GOOGLE_API_KEY", "").strip(),

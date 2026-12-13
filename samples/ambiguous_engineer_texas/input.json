@@ -1,9 +1,0 @@
-{
-  "thread_id": "sample-ambig-texas",
-  "role": "Engineer",
-  "location": "Texas",
-  "seniority": "Any",
-  "work_mode": "Any",
-  "preferred_currency": "USD",
-  "data_mode": "mock_demo"
-}

@@ -13,7 +13,8 @@ def render_brief_json(brief: TalentMarketBrief) -> str:
 
 def render_brief_markdown(brief: TalentMarketBrief) -> str:
     """Render TalentMarketBrief into a structured, client-ready Markdown report."""
-    req = brief.run_notes.original_request
+    req = brief.run_notes.analyzed_request or brief.run_notes.original_request
+    original = brief.run_notes.original_request
     comp = brief.compensation
     cur = comp.currency
 
@@ -107,7 +108,8 @@ def render_brief_markdown(brief: TalentMarketBrief) -> str:
         "",
         "## Run Notes & Audit Trail",
         f"- **Thread ID:** `{brief.run_notes.thread_id}`",
-        f"- **Original Request:** Role=`{req.role}`, Location=`{req.location}`, Seniority=`{req.seniority}`, Work Mode=`{req.work_mode}`, Currency=`{req.preferred_currency}`",
+        f"- **Original Request:** Role=`{original.role}`, Location=`{original.location}`, Seniority=`{original.seniority}`, Work Mode=`{original.work_mode}`, Currency=`{original.preferred_currency}`",
+        f"- **Analyzed Request:** Role=`{req.role}`, Location=`{req.location}`, Seniority=`{req.seniority}`, Work Mode=`{req.work_mode}`, Currency=`{req.preferred_currency}`",
         f"- **Broadening Retries:** {brief.run_notes.broadening_retries}",
         f"- **Raw Postings Fetched:** {brief.run_notes.raw_postings_fetched}",
         f"- **Unique Postings Analyzed:** {brief.run_notes.unique_postings_analyzed}",

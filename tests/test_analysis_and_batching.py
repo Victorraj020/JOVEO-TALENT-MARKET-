@@ -6,11 +6,19 @@ from scout.analysis import (
     analyze_batch,
     deduplicate_postings,
     extract_skills_for_posting,
+    is_posting_relevant,
     merge_batch_results,
     normalize_posting_salary,
     split_into_batches,
 )
 from scout.models import JobPosting
+
+
+def test_relevance_filter_drops_unrelated_titles():
+    match = JobPosting(posting_id="1", title="Data Analyst", location="Remote", description="SQL")
+    miss = JobPosting(posting_id="2", title="Registered Nurse", location="Remote", description="Patient care")
+    assert is_posting_relevant(match, "Data Analyst", "Bangalore") is True
+    assert is_posting_relevant(miss, "Data Analyst", "Bangalore") is False
 
 
 def test_deduplication_by_id_and_normalized_key():

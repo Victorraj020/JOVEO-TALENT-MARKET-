@@ -1,6 +1,8 @@
 # Joveo Talent Market Scout Agent
 
-An evidence-backed Talent Market Scout Agent built with **LangGraph**, **LangChain**, **Pydantic**, **Adzuna Jobs API**, and **Streamlit**. Given a hiring request (role, location, optional seniority, work mode, and preferred currency), the agent validates clarity, pauses via LangGraph `interrupt()` when clarification is needed, resumes on the same `thread_id` with `Command(resume=...)`, fetches real job postings through a bound `@tool`, deduplicates and broadens up to two times if needed, analyzes demand/compensation/skills (with batch splitting above 200 postings), and produces a structured JSON & Markdown brief for a Joveo Customer Success Manager.
+An evidence-backed Talent Market Scout Agent built with **LangGraph**, **LangChain**, **Pydantic**, **public no-login job APIs**, and **Streamlit**. Given a hiring request (role, location, optional seniority, work mode, and preferred currency), the agent validates clarity, pauses via LangGraph `interrupt()` when clarification is needed, resumes on the same `thread_id` with `Command(resume=...)`, fetches real job postings through a bound `@tool`, filters for relevance, deduplicates and broadens up to two times if needed, analyzes demand/compensation/skills (with batch splitting above 200 postings), and produces a structured JSON & Markdown brief for a Joveo Customer Success Manager.
+
+**Jobs data (no signup required):** the default provider is a public-board aggregator — Remotive, Jobicy, RemoteOK, Himalayas, and Arbeitnow. Adzuna remains optional if you later add `ADZUNA_APP_ID` / `ADZUNA_APP_KEY`.
 
 ---
 
@@ -29,7 +31,7 @@ flowchart TD
 1. `intake_and_validate`: Normalizes inputs and evaluates clarity using deterministic rules + LLM structured output (`IntakeEvaluation`).
 2. `clarify_request`: Calls `langgraph.types.interrupt()` with 1–3 targeted questions and resumes cleanly via `Command(resume=...)`.
 3. `plan_search`: Builds a primary query, alternative titles (Retry 1), and expanded locations (Retry 2).
-4. `fetch_jobs`: Binds `search_adzuna_jobs` (`@tool`) to the LLM (`bind_tools`) and executes paginated Adzuna searches.
+4. `fetch_jobs`: Binds `search_job_postings` (`@tool`) to the LLM (`bind_tools`) and fetches live listings from public job boards.
 5. `deduplicate_postings`: Deduplicates by `posting_id` and normalized `(title, employer, location)`.
 6. `evaluate_sufficiency`: Checks whether unique postings meet `SCOUT_MIN_RELEVANT_POSTINGS` (default 10).
 7. `broaden_search`: Increments `retry_count` (maximum 2 retries) for title or geographic broadening.
