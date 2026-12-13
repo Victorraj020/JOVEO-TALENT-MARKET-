@@ -282,7 +282,7 @@ class AdzunaClient:
 
 
 _TAG_RE = re.compile(r"<[^>]+>")
-_SALARY_RANGE_RE = re.compile(
+_DESC_SALARY_RANGE_RE = re.compile(
     r"(?P<sym>[$£€₹])\s*(?P<min>\d{2,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(?P<kmin>k|K)?\s*(?:-|to|–|—)\s*(?:[$£€₹])?\s*(?P<max>\d{2,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(?P<kmax>k|K)?(?:\s*(?:/|per\s+)?(?P<unit>hr|hour|yr|year|annum|month))?",
     re.IGNORECASE,
 )
@@ -293,7 +293,7 @@ def extract_salary_from_text(text: str) -> tuple[float | None, float | None, str
     """Extract explicit salary range from job description text without inventing figures."""
     if not text:
         return None, None, None, "unknown"
-    match = _SALARY_RANGE_RE.search(text)
+    match = _DESC_SALARY_RANGE_RE.search(text)
     if not match:
         return None, None, None, "unknown"
     sym = match.group("sym")
