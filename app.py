@@ -241,6 +241,7 @@ def main() -> None:
                         st.session_state.run_status = "error"
                         st.session_state.error_message = str(exc)
                         status_box.update(label="Resume failed", state="error")
+                        st.error(f"Resume error: {exc}")
         else:
             questions = payload.get("questions", [])
             reasons = payload.get("ambiguity_reasons", [])
@@ -275,6 +276,7 @@ def main() -> None:
                         st.session_state.run_status = "error"
                         st.session_state.error_message = str(exc)
                         status_box.update(label="Resume failed", state="error")
+                        st.error(f"Resume error: {exc}")
 
     # Completed State
     if st.session_state.run_status == "completed" and st.session_state.final_state:
