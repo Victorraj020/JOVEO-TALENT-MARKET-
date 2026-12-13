@@ -282,6 +282,36 @@ class AdzunaClient:
 
 
 _TAG_RE = re.compile(r"<[^>]+>")
+_SALARY_RANGE_RE = re.compile(
+    r"([$£€₹])\s*(\d{2,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(k|K)?\s*(?:-|to|–|—)\s*([$£€₹])?\s*(\d{2,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(k|K)?(?:\s*(?:/|per\s+)?(hr|hour|yr|year|annum|month))?",
+    re.IGNORECASE,
+)
+_SYM_CURRENCY = {"$": "USD", "£": "GBP", "€": "EUR", "₹": "INR"}
+
+
+def extract_salary_from_text(text: str) -> tuple[float | None, float | None, str | None, SalaryPeriod]:
+    """Extract explicit salary range from job description text without inventing figures."""
+    if not text:
+        return None, None, None, "unknown"
+    match = _SALARY_RANGE_RE.search(text)
+    if not match:
+        return None, None, None, "unknown"
+    sym, raw_min, k_min, _, raw_max, k_max, unit = match.groups()
+    try:
+        v_min = float(raw_min.replace(",", "")) * (1000.0 if k_min else 1.0)
+        v_max = float(raw_max.replace(",", "")) * (1000.0 if k_max else 1.0)
+    except ValueError:
+        return None, None, None, "unknown"
+    if v_min <= 0 or v_max < v_min:
+        return None, None, None, "unknown"
+    unit_low = (unit or "").lower()
+    if unit_low in {"hr", "hour"} or v_max < 300:
+        period: SalaryPeriod = "hourly"
+    elif unit_low == "month":
+        period = "monthly"
+    else:
+        period = "annual"
+    return v_min, v_max, _SYM_CURRENCY.get(sym, "USD"), period
 PUBLIC_USER_AGENT = "JoveoTalentScout/1.0 (internship-assessment; no-auth public boards)"
 
 
@@ -723,6 +753,12 @@ class OpenWebNinjaJSearchClient:
                 elif "year" in raw_period or sal_min or sal_max:
                     period = "annual"
 
+                desc_text = str(item.get("job_description") or "").strip()
+                if sal_min is None and sal_max is None:
+                    ext_min, ext_max, ext_cur, ext_period = extract_salary_from_text(desc_text)
+                    if ext_min is not None:
+                        sal_min, sal_max, sal_cur, period = ext_min, ext_max, ext_cur, ext_period
+
                 postings.append(
                     JobPosting(
                         posting_id=str(item.get("job_id") or f"jsearch-{len(postings)}"),
@@ -730,7 +766,7 @@ class OpenWebNinjaJSearchClient:
                         title=str(item.get("job_title") or "Untitled Role").strip(),
                         employer=str(item.get("employer_name") or "Undisclosed Employer").strip(),
                         location=loc_str,
-                        description=str(item.get("job_description") or "").strip(),
+                        description=desc_text,
                         posted_date=str(item.get("job_posted_at_datetime_utc") or "").strip() or None,
                         url=str(item.get("job_apply_link") or "").strip() or None,
                         salary_min=float(sal_min) if sal_min is not None else None,

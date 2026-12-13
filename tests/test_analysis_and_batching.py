@@ -11,6 +11,7 @@ from scout.analysis import (
     normalize_posting_salary,
     split_into_batches,
 )
+from scout.jobs_api import extract_salary_from_text
 from scout.models import JobPosting
 
 
@@ -106,4 +107,12 @@ def test_batch_splitting_above_200_and_exact_aggregation():
     python_stat = next(s for s in skills.top_skills if s.skill == "Python")
     assert python_stat.count == 215
     assert python_stat.percentage == 100.0
+
+
+def test_extract_salary_from_text_annual_and_hourly():
+    s_min, s_max, cur, period = extract_salary_from_text("Compensation: $110,000 - $145,000 per year plus bonus.")
+    assert (s_min, s_max, cur, period) == (110000.0, 145000.0, "USD", "annual")
+
+    h_min, h_max, h_cur, h_period = extract_salary_from_text("Pay rate: $45 - $60/hr")
+    assert (h_min, h_max, h_cur, h_period) == (45.0, 60.0, "USD", "hourly")
 
