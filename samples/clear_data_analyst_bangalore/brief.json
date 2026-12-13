@@ -1,0 +1,273 @@
+{
+  "summary": "Analysis of 11 unique Data Analyst postings in Bangalore shows active hiring led by TE Connectivity. Salary disclosure was absent across fetched postings, limiting compensation benchmarking. Top requested capabilities include SQL, Power BI, Tableau.",
+  "hiring_outlook": {
+    "rating": "Favourable",
+    "reason": "Active posting volume is limited (11 unique postings) in this search slice, so competing employer demand appears lighter. This is demand-side evidence only, not candidate-supply data.",
+    "supply_limitation_note": "Job postings reflect active employer demand only; they do not directly measure total available candidate supply or passive talent pool size."
+  },
+  "demand": {
+    "total_unique_postings": 11,
+    "recency_summary": "1 posted in last 7 days; 4 posted in last 30 days out of 11 unique postings.",
+    "recent_7d_count": 1,
+    "recent_30d_count": 4,
+    "top_employers": [
+      {
+        "employer": "TE Connectivity",
+        "count": 2
+      },
+      {
+        "employer": "Nameless",
+        "count": 1
+      },
+      {
+        "employer": "Workplace Options",
+        "count": 1
+      },
+      {
+        "employer": "Hindco Recruitment Consultants",
+        "count": 1
+      },
+      {
+        "employer": "randstad enterprise",
+        "count": 1
+      },
+      {
+        "employer": "wNy Consulting",
+        "count": 1
+      },
+      {
+        "employer": "Klimb.io",
+        "count": 1
+      },
+      {
+        "employer": "LeapSurge Business Innovations",
+        "count": 1
+      },
+      {
+        "employer": "Cognizant",
+        "count": 1
+      },
+      {
+        "employer": "Ideslabs Private",
+        "count": 1
+      }
+    ],
+    "location_distribution": [
+      {
+        "location": "Bengaluru, Karnataka, IN",
+        "count": 11,
+        "percentage": 100.0
+      }
+    ],
+    "hiring_concentration": "Top 3 named employers account for 4/11 postings (36.4%)."
+  },
+  "compensation": {
+    "currency": "INR",
+    "period": "annual",
+    "disclosed_count": 0,
+    "disclosed_percentage": 0.0,
+    "min_salary": null,
+    "max_salary": null,
+    "median_salary": null,
+    "p25_salary": null,
+    "p75_salary": null,
+    "hourly_converted_count": 0,
+    "assumptions": [
+      "All disclosed salaries normalized to annual INR.",
+      "No salary figures were disclosed in the fetched postings; no estimates were fabricated."
+    ]
+  },
+  "skills": {
+    "total_postings_analyzed": 11,
+    "top_skills": [
+      {
+        "skill": "SQL",
+        "count": 8,
+        "percentage": 72.7,
+        "evidence_count": 8
+      },
+      {
+        "skill": "Power BI",
+        "count": 7,
+        "percentage": 63.6,
+        "evidence_count": 7
+      },
+      {
+        "skill": "Tableau",
+        "count": 5,
+        "percentage": 45.5,
+        "evidence_count": 5
+      },
+      {
+        "skill": "Statistics",
+        "count": 4,
+        "percentage": 36.4,
+        "evidence_count": 4
+      },
+      {
+        "skill": "Python",
+        "count": 4,
+        "percentage": 36.4,
+        "evidence_count": 4
+      },
+      {
+        "skill": "Microsoft Excel",
+        "count": 3,
+        "percentage": 27.3,
+        "evidence_count": 3
+      },
+      {
+        "skill": "ETL",
+        "count": 3,
+        "percentage": 27.3,
+        "evidence_count": 3
+      },
+      {
+        "skill": "Data Visualization",
+        "count": 3,
+        "percentage": 27.3,
+        "evidence_count": 3
+      },
+      {
+        "skill": "Agile",
+        "count": 2,
+        "percentage": 18.2,
+        "evidence_count": 2
+      },
+      {
+        "skill": "Spark",
+        "count": 2,
+        "percentage": 18.2,
+        "evidence_count": 2
+      },
+      {
+        "skill": "Databricks",
+        "count": 2,
+        "percentage": 18.2,
+        "evidence_count": 2
+      },
+      {
+        "skill": "LLMs",
+        "count": 1,
+        "percentage": 9.1,
+        "evidence_count": 1
+      },
+      {
+        "skill": "Generative AI",
+        "count": 1,
+        "percentage": 9.1,
+        "evidence_count": 1
+      },
+      {
+        "skill": "Machine Learning",
+        "count": 1,
+        "percentage": 9.1,
+        "evidence_count": 1
+      },
+      {
+        "skill": "JavaScript",
+        "count": 1,
+        "percentage": 9.1,
+        "evidence_count": 1
+      }
+    ],
+    "normalization_merges_applied": [
+      "Excel -> Microsoft Excel",
+      "GCP -> Google Cloud (GCP)",
+      "GenAI -> Generative AI",
+      "LLM -> LLMs",
+      "PowerBI -> Power BI",
+      "SCRUM -> Agile",
+      "statistical -> Statistics"
+    ]
+  },
+  "insights": [
+    {
+      "title": "Active Posting Volume & Recency",
+      "confidence": "Medium",
+      "evidence_count": 11,
+      "explanation": "1 posted in last 7 days; 4 posted in last 30 days out of 11 unique postings."
+    },
+    {
+      "title": "Employer Hiring Concentration",
+      "confidence": "Medium",
+      "evidence_count": 11,
+      "explanation": "Top 3 named employers account for 4/11 postings (36.4%)."
+    },
+    {
+      "title": "Compensation Transparency",
+      "confidence": "Low",
+      "evidence_count": 0,
+      "explanation": "0 of 11 postings (0.0%) disclosed salary details."
+    },
+    {
+      "title": "Core Skill Demand: SQL",
+      "confidence": "Medium",
+      "evidence_count": 8,
+      "explanation": "SQL appeared in 8 of 11 postings (72.7%)."
+    }
+  ],
+  "recommendations": {
+    "suggested_title": "Mid Data Analyst",
+    "salary_band": "Insufficient disclosed salary data; benchmark against internal bands.",
+    "top_skills_for_jd": [
+      "SQL",
+      "Power BI",
+      "Tableau",
+      "Statistics",
+      "Python"
+    ],
+    "rationale": "Aligning the job title and highlighting SQL, Power BI, Tableau matches the highest-frequency employer requirements observed."
+  },
+  "run_notes": {
+    "run_date": "2026-12-13 11:24 UTC",
+    "thread_id": "sample-clear-bangalore",
+    "original_request": {
+      "role": "Data Analyst",
+      "location": "Bangalore",
+      "seniority": "Mid",
+      "work_mode": "Hybrid",
+      "preferred_currency": "INR"
+    },
+    "analyzed_request": {
+      "role": "Data Analyst",
+      "location": "Bangalore",
+      "seniority": "Mid",
+      "work_mode": "Hybrid",
+      "preferred_currency": "INR"
+    },
+    "clarification_qa": [],
+    "searches_performed": [
+      {
+        "attempt": 1,
+        "query": "Mid Data Analyst",
+        "location": "Bangalore",
+        "country": "in",
+        "reason": "Initial targeted search",
+        "results_count": 1
+      },
+      {
+        "attempt": 2,
+        "query": "Business Intelligence Analyst",
+        "location": "Bangalore",
+        "country": "in",
+        "reason": "Retry 1: Added alternative job title to broaden relevant supply",
+        "results_count": 10
+      }
+    ],
+    "broadening_retries": 1,
+    "raw_postings_fetched": 11,
+    "unique_postings_analyzed": 11,
+    "batches_processed": 1,
+    "assumptions": [
+      "All disclosed salaries normalized to annual INR.",
+      "No salary figures were disclosed in the fetched postings; no estimates were fabricated."
+    ],
+    "missing_information": [],
+    "errors": [],
+    "warnings": [
+      "LLM synthesis fallback used due to error: Structured output failed after 3 attempts: Error calling model 'gemini-2.5-flash' (NOT_FOUND): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
+    ],
+    "data_mode": "live_api"
+  }
+}

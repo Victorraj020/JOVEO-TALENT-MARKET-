@@ -1,0 +1,17 @@
+{
+  "thread_id": "sample-ambig-texas",
+  "questions": [
+    "What specialization or discipline of Engineer do you need (e.g., Software, Data, ML, Mechanical, Cloud)?",
+    "Which specific city or metro area in Texas (or state-wide remote) are you targeting?",
+    "What seniority level and work mode (Remote, Hybrid, On-site) do you prefer?"
+  ],
+  "ambiguity_reasons": [
+    "Role 'Engineer' is too generic without a specialization or discipline.",
+    "Location 'Texas' is a large region paired with a generic role."
+  ],
+  "answers": [
+    "Software",
+    "Austin, TX",
+    "Senior Hybrid"
+  ]
+}

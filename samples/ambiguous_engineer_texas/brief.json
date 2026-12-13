@@ -1,0 +1,299 @@
+{
+  "summary": "Analysis of 18 unique Software Engineer postings in Austin, TX shows active hiring led by Charles Schwab. Disclosed annual compensation (5 postings) centers around a median of $177,000 (middle 50%: $162,200–$211,150). Top requested capabilities include Java, AWS, CI/CD.",
+  "hiring_outlook": {
+    "rating": "Competitive",
+    "reason": "Multiple employers are posting for this profile (18 unique postings across 10 named employers); pay and ad quality matter.",
+    "supply_limitation_note": "Job postings reflect active employer demand only; they do not directly measure total available candidate supply or passive talent pool size."
+  },
+  "demand": {
+    "total_unique_postings": 18,
+    "recency_summary": "9 posted in last 7 days; 18 posted in last 30 days out of 18 unique postings.",
+    "recent_7d_count": 9,
+    "recent_30d_count": 18,
+    "top_employers": [
+      {
+        "employer": "Charles Schwab",
+        "count": 4
+      },
+      {
+        "employer": "General Motors",
+        "count": 2
+      },
+      {
+        "employer": "Fathom Management LLC",
+        "count": 1
+      },
+      {
+        "employer": "PayPal",
+        "count": 1
+      },
+      {
+        "employer": "eBay",
+        "count": 1
+      },
+      {
+        "employer": "810 Visa Technology and Operations LLC",
+        "count": 1
+      },
+      {
+        "employer": "Tesla",
+        "count": 1
+      },
+      {
+        "employer": "Thales",
+        "count": 1
+      },
+      {
+        "employer": "Turing",
+        "count": 1
+      },
+      {
+        "employer": "Quantiq",
+        "count": 1
+      }
+    ],
+    "location_distribution": [
+      {
+        "location": "Austin, Texas, US",
+        "count": 16,
+        "percentage": 88.9
+      },
+      {
+        "location": "Unspecified",
+        "count": 2,
+        "percentage": 11.1
+      }
+    ],
+    "hiring_concentration": "Top 3 named employers account for 7/18 postings (38.9%)."
+  },
+  "compensation": {
+    "currency": "USD",
+    "period": "annual",
+    "disclosed_count": 5,
+    "disclosed_percentage": 27.8,
+    "min_salary": 110000.0,
+    "max_salary": 269200.0,
+    "median_salary": 177000.0,
+    "p25_salary": 162200.0,
+    "p75_salary": 211150.0,
+    "hourly_converted_count": 0,
+    "assumptions": [
+      "All disclosed salaries normalized to annual USD."
+    ]
+  },
+  "skills": {
+    "total_postings_analyzed": 18,
+    "top_skills": [
+      {
+        "skill": "Java",
+        "count": 13,
+        "percentage": 72.2,
+        "evidence_count": 13
+      },
+      {
+        "skill": "AWS",
+        "count": 9,
+        "percentage": 50.0,
+        "evidence_count": 9
+      },
+      {
+        "skill": "CI/CD",
+        "count": 7,
+        "percentage": 38.9,
+        "evidence_count": 7
+      },
+      {
+        "skill": "Git",
+        "count": 7,
+        "percentage": 38.9,
+        "evidence_count": 7
+      },
+      {
+        "skill": "Python",
+        "count": 7,
+        "percentage": 38.9,
+        "evidence_count": 7
+      },
+      {
+        "skill": "Google Cloud (GCP)",
+        "count": 6,
+        "percentage": 33.3,
+        "evidence_count": 6
+      },
+      {
+        "skill": "Generative AI",
+        "count": 5,
+        "percentage": 27.8,
+        "evidence_count": 5
+      },
+      {
+        "skill": "Agile",
+        "count": 5,
+        "percentage": 27.8,
+        "evidence_count": 5
+      },
+      {
+        "skill": "SQL",
+        "count": 5,
+        "percentage": 27.8,
+        "evidence_count": 5
+      },
+      {
+        "skill": "Azure",
+        "count": 5,
+        "percentage": 27.8,
+        "evidence_count": 5
+      },
+      {
+        "skill": "PostgreSQL",
+        "count": 4,
+        "percentage": 22.2,
+        "evidence_count": 4
+      },
+      {
+        "skill": "React",
+        "count": 4,
+        "percentage": 22.2,
+        "evidence_count": 4
+      },
+      {
+        "skill": "LLMs",
+        "count": 3,
+        "percentage": 16.7,
+        "evidence_count": 3
+      },
+      {
+        "skill": "Machine Learning",
+        "count": 3,
+        "percentage": 16.7,
+        "evidence_count": 3
+      },
+      {
+        "skill": "Kubernetes",
+        "count": 3,
+        "percentage": 16.7,
+        "evidence_count": 3
+      }
+    ],
+    "normalization_merges_applied": [
+      "GCP -> Google Cloud (GCP)",
+      "GenAI -> Generative AI",
+      "GitHub -> Git",
+      "Google Cloud -> Google Cloud (GCP)",
+      "LLM -> LLMs",
+      "ML -> Machine Learning",
+      "PySpark -> Spark",
+      "ReactJS -> React",
+      "large language models -> LLMs"
+    ]
+  },
+  "insights": [
+    {
+      "title": "Active Posting Volume & Recency",
+      "confidence": "Medium",
+      "evidence_count": 18,
+      "explanation": "9 posted in last 7 days; 18 posted in last 30 days out of 18 unique postings."
+    },
+    {
+      "title": "Employer Hiring Concentration",
+      "confidence": "Medium",
+      "evidence_count": 18,
+      "explanation": "Top 3 named employers account for 7/18 postings (38.9%)."
+    },
+    {
+      "title": "Compensation Transparency",
+      "confidence": "Medium",
+      "evidence_count": 5,
+      "explanation": "5 of 18 postings (27.8%) disclosed salary details."
+    },
+    {
+      "title": "Core Skill Demand: Java",
+      "confidence": "Medium",
+      "evidence_count": 13,
+      "explanation": "Java appeared in 13 of 18 postings (72.2%)."
+    },
+    {
+      "title": "Data Coverage & Search Scope Caveat",
+      "confidence": "Low",
+      "evidence_count": 18,
+      "explanation": "Search attempt 1: kept 9/10 postings after relevance filtering."
+    }
+  ],
+  "recommendations": {
+    "suggested_title": "Senior Software Engineer",
+    "salary_band": "$162,200 – $211,150 USD/year (median $177,000)",
+    "top_skills_for_jd": [
+      "Java",
+      "AWS",
+      "CI/CD",
+      "Git",
+      "Python"
+    ],
+    "rationale": "Aligning the job title and highlighting Java, AWS, CI/CD matches the highest-frequency employer requirements observed."
+  },
+  "run_notes": {
+    "run_date": "2026-12-13 11:24 UTC",
+    "thread_id": "sample-ambig-texas",
+    "original_request": {
+      "role": "Engineer",
+      "location": "Texas",
+      "seniority": "Any",
+      "work_mode": "Any",
+      "preferred_currency": "USD"
+    },
+    "analyzed_request": {
+      "role": "Software Engineer",
+      "location": "Austin, TX",
+      "seniority": "Senior",
+      "work_mode": "Hybrid",
+      "preferred_currency": "USD"
+    },
+    "clarification_qa": [
+      {
+        "question": "What specialization or discipline of Engineer do you need (e.g., Software, Data, ML, Mechanical, Cloud)?",
+        "answer": "Software"
+      },
+      {
+        "question": "Which specific city or metro area in Texas (or state-wide remote) are you targeting?",
+        "answer": "Austin, TX"
+      },
+      {
+        "question": "What seniority level and work mode (Remote, Hybrid, On-site) do you prefer?",
+        "answer": "Senior Hybrid"
+      }
+    ],
+    "searches_performed": [
+      {
+        "attempt": 1,
+        "query": "Senior Software Engineer",
+        "location": "Austin, TX",
+        "country": "us",
+        "reason": "Initial targeted search",
+        "results_count": 9
+      },
+      {
+        "attempt": 2,
+        "query": "Software Developer",
+        "location": "Austin, TX",
+        "country": "us",
+        "reason": "Retry 1: Added alternative job title to broaden relevant supply",
+        "results_count": 9
+      }
+    ],
+    "broadening_retries": 1,
+    "raw_postings_fetched": 18,
+    "unique_postings_analyzed": 18,
+    "batches_processed": 1,
+    "assumptions": [
+      "All disclosed salaries normalized to annual USD."
+    ],
+    "missing_information": [],
+    "errors": [],
+    "warnings": [
+      "Search attempt 1: kept 9/10 postings after relevance filtering.",
+      "Search attempt 2: kept 9/10 postings after relevance filtering.",
+      "LLM synthesis fallback used due to error: Structured output failed after 3 attempts: Error calling model 'gemini-2.5-flash' (NOT_FOUND): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
+    ],
+    "data_mode": "live_api"
+  }
+}
